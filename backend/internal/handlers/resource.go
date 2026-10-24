@@ -133,6 +133,10 @@ func applyResourceFilters[T any](c *gin.Context, query *gorm.DB) (*gorm.DB, bool
 			}
 			hasFilters = true
 		}
+		if value := c.Query("filter_" + col); value != "" {
+			query = query.Where(fmt.Sprintf("%s LIKE ?", col), "%"+value+"%")
+			hasFilters = true
+		}
 	}
 
 	if hasJSONField(new(T), "variance") {
@@ -167,6 +171,7 @@ func hasOnlySupportedResourceFilters[T any](c *gin.Context) bool {
 	}
 	for _, column := range getSearchColumns(new(T)) {
 		supported[column] = true
+		supported["filter_"+column] = true
 	}
 	if hasJSONField(new(T), "variance") {
 		supported["remarks"] = true

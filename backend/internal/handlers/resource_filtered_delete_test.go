@@ -60,6 +60,11 @@ func TestBulkDeleteFilteredRequiresAndUsesSupportedFilters(t *testing.T) {
 		t.Fatalf("expected empty filters to be rejected, got %d: %s", response.Code, response.Body.String())
 	}
 
+	response = callFilteredDelete(handler, "/filtered-delete-test?filter_name=hir")
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected contains filter to succeed, got %d: %s", response.Code, response.Body.String())
+	}
+
 	response = callFilteredDelete(handler, "/filtered-delete-test?category=remove&dateField=date&startDate=2025-01-01&endDate=2025-01-01")
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected filtered delete to succeed, got %d: %s", response.Code, response.Body.String())
@@ -69,8 +74,8 @@ func TestBulkDeleteFilteredRequiresAndUsesSupportedFilters(t *testing.T) {
 	if err := testDB.Model(&filteredDeleteTestRecord{}).Count(&remaining).Error; err != nil {
 		t.Fatalf("count remaining records: %v", err)
 	}
-	if remaining != 2 {
-		t.Fatalf("expected only matching record to be deleted, found %d remaining records", remaining)
+	if remaining != 1 {
+		t.Fatalf("expected only matching records to be deleted, found %d remaining records", remaining)
 	}
 }
 

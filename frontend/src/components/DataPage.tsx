@@ -71,6 +71,8 @@ interface DataPageProps<T> {
     extraFilterUi?: React.ReactNode;
     /** Server-side query parameters for extra filters shown in extraFilterUi */
     filteredDeleteParams?: Record<string, string | string[] | undefined>;
+    /** String columns that use a contains-style header filter */
+    columnSearchFields?: string[];
     /** Extra filter function applied per row (after date+search filters) */
     extraFilterFn?: (item: T) => boolean;
     /** Extra buttons rendered after the Export CSV button in the toolbar */
@@ -86,7 +88,7 @@ interface DataPageProps<T> {
 }
 
 export default function DataPage<T extends { id: number }>({
-    title, api, columns, formFields, csvHeaders, parseCSVRow, columnMap, numberFields, /* computeSearchText removed */ dateField, extraFilterUi, filteredDeleteParams, extraFilterFn, extraButtons, enrichData, exportHeaders, exportRowMapper, hideEdit,
+    title, api, columns, formFields, csvHeaders, parseCSVRow, columnMap, numberFields, /* computeSearchText removed */ dateField, extraFilterUi, filteredDeleteParams, columnSearchFields, extraFilterFn, extraButtons, enrichData, exportHeaders, exportRowMapper, hideEdit,
 }: DataPageProps<T>) {
     const { user } = useAuth();
     const [searchParams] = useSearchParams();
@@ -132,7 +134,10 @@ export default function DataPage<T extends { id: number }>({
                 params.endDate = dateRange[1].format('YYYY-MM-DD');
             }
             Object.entries(tableFilters).forEach(([field, values]) => {
-                if (values?.length) params[field] = values.join(',');
+                if (values?.length) {
+                    const queryField = columnSearchFields?.includes(field) ? `filter_${field}` : field;
+                    params[queryField] = values.join(',');
+                }
             });
 
             const res = await api.list(params);
@@ -237,13 +242,16 @@ export default function DataPage<T extends { id: number }>({
             params.endDate = dateRange[1].format('YYYY-MM-DD');
         }
         Object.entries(tableFilters).forEach(([field, values]) => {
-            if (values?.length) params[field] = values.map(String).join(',');
+            if (values?.length) {
+                const queryField = columnSearchFields?.includes(field) ? `filter_${field}` : field;
+                params[queryField] = values.map(String).join(',');
+            }
         });
         Object.entries(filteredDeleteParams || {}).forEach(([field, value]) => {
             if (value?.length) params[field] = Array.isArray(value) ? value.join(',') : value;
         });
         return params;
-    }, [debouncedSearch, dateField, dateRange, tableFilters, filteredDeleteParams]);
+    }, [debouncedSearch, dateField, dateRange, tableFilters, filteredDeleteParams, columnSearchFields]);
 
     const hasActiveDeleteFilters = Object.keys(deleteFilterParams).length > 0;
 
