@@ -99,6 +99,38 @@ function calcSummary(items: SkuItem[]): SOSummary {
     return { totalSku: skuSet.size, totalSysQty, totalPhyQty, totalVariance, accuracy, matched, unmatched };
 }
 
+function normalizePhotos(photos: string | string[] | undefined): string[] {
+    if (Array.isArray(photos)) return photos.filter(Boolean);
+    return photos ? [photos] : [];
+}
+
+async function appendPhotoFiles(
+    files: FileList | null,
+    setPhotos: React.Dispatch<React.SetStateAction<string[]>>,
+) {
+    if (!files?.length) return;
+
+    const selectedFiles = Array.from(files);
+    const validFiles = selectedFiles.filter(file => file.size <= 5 * 1024 * 1024);
+    if (validFiles.length !== selectedFiles.length) message.error('Setiap foto harus berukuran maksimal 5MB');
+    if (validFiles.length === 0) return;
+
+    try {
+        const photos = await Promise.all(validFiles.map(file => new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => typeof reader.result === 'string'
+                ? resolve(reader.result)
+                : reject(new Error('Gagal membaca file foto'));
+            reader.onerror = () => reject(reader.error || new Error('Gagal membaca file foto'));
+            reader.readAsDataURL(file);
+        })));
+        setPhotos(previous => [...previous, ...photos]);
+        message.success(`${photos.length} foto berhasil ditambahkan`);
+    } catch (error) {
+        message.error(error instanceof Error ? error.message : 'Gagal membaca file foto');
+    }
+}
+
 export default function BeritaAcaraInventoryPage() {
     const [docs, setDocs] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -122,8 +154,8 @@ export default function BeritaAcaraInventoryPage() {
     // Disposal items and photos
     const [disposalItems, setDisposalItems] = useState<DisposalItem[]>([]);
     const isDisposal = docType === 'Disposal';
-    const [disposalPhotoFisik, setDisposalPhotoFisik] = useState<string>('');
-    const [disposalPhotoWms, setDisposalPhotoWms] = useState<string>('');
+    const [disposalPhotoFisik, setDisposalPhotoFisik] = useState<string[]>([]);
+    const [disposalPhotoWms, setDisposalPhotoWms] = useState<string[]>([]);
 
 
     const [soLoading, setSoLoading] = useState(false);
@@ -274,8 +306,8 @@ export default function BeritaAcaraInventoryPage() {
             setSoItems([]);
             setTransferItems([]);
             setDisposalItems([]);
-            setDisposalPhotoFisik('');
-            setDisposalPhotoWms('');
+            setDisposalPhotoFisik([]);
+            setDisposalPhotoWms([]);
             setPhotoFisik('');
             setPhotoWms('');
             fetchData();
@@ -361,14 +393,18 @@ export default function BeritaAcaraInventoryPage() {
         }
         // Parse Transfer Damage metadata from notes
         let securityName = '';
-        let viewPhotoFisik = '';
-        let viewPhotoWms = '';
+        let viewPhotoFisik: string | string[] = '';
+        let viewPhotoWms: string | string[] = '';
         if (record.doc_type === 'Transfer Barang Damage' || record.doc_type === 'Disposal') {
             try {
                 const meta = JSON.parse(record.notes || '{}');
                 securityName = meta.security_name || '';
-                viewPhotoFisik = meta.photo_fisik || '';
-                viewPhotoWms = meta.photo_wms || '';
+                viewPhotoFisik = record.doc_type === 'Disposal'
+                    ? normalizePhotos(meta.photo_fisik)
+                    : meta.photo_fisik || '';
+                viewPhotoWms = record.doc_type === 'Disposal'
+                    ? normalizePhotos(meta.photo_wms)
+                    : meta.photo_wms || '';
             } catch { /* old format, ignore */ }
         }
         setPreviewDoc({ ...record, items: parsedItems, summary, kepadaName, kepadaPosisi, securityName, photoFisik: viewPhotoFisik, photoWms: viewPhotoWms });
@@ -814,18 +850,58 @@ export default function BeritaAcaraInventoryPage() {
                                             <div>
                                                 <div style={{ marginBottom: 8, color: 'rgba(255,255,255,0.85)', fontSize: 14 }}>📸 Foto Fisik Barang</div>
                                                 <div style={{ position: 'relative', overflow: 'hidden', display: 'inline-block' }}>
-                                                    <Button icon={<CameraOutlined />} type={disposalPhotoFisik ? 'primary' : 'default'}>{disposalPhotoFisik ? '✓ Foto Terupload' : 'Upload Foto'}</Button>
-                                                    <input type="file" accept="image/*" style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { message.error('Max 5MB'); return; } const reader = new FileReader(); reader.onload = (ev) => { setDisposalPhotoFisik(ev.target?.result as string); message.success('Foto terupload'); }; reader.readAsDataURL(file); e.target.value = ''; }} />
+                                                    <Button icon={<CameraOutlined />} type={disposalPhotoFisik.length ? 'primary' : 'default'}>
+                                                        {disposalPhotoFisik.length ? `✓ ${disposalPhotoFisik.length} Foto Terupload` : 'Upload Foto'}
+                                                    </Button>
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        multiple
+                                                        style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }}
+                                                        onChange={e => {
+                                                            void appendPhotoFiles(e.target.files, setDisposalPhotoFisik);
+                                                            e.target.value = '';
+                                                        }}
+                                                    />
                                                 </div>
-                                                {disposalPhotoFisik && (<div style={{ marginTop: 8 }}><img src={disposalPhotoFisik} alt="Foto Fisik" style={{ maxWidth: 200, maxHeight: 150, borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)' }} /><Button type="text" size="small" danger onClick={() => setDisposalPhotoFisik('')} style={{ display: 'block', marginTop: 4 }}>Hapus Foto</Button></div>)}
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                                                    {disposalPhotoFisik.map((photo, index) => (
+                                                        <div key={`${index}-${photo.slice(0, 32)}`}>
+                                                            <img src={photo} alt={`Foto Fisik ${index + 1}`} style={{ maxWidth: 200, maxHeight: 150, borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)' }} />
+                                                            <Button type="text" size="small" danger onClick={() => setDisposalPhotoFisik(previous => previous.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 4 }}>
+                                                                Hapus Foto {index + 1}
+                                                            </Button>
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
                                             <div>
                                                 <div style={{ marginBottom: 8, color: 'rgba(255,255,255,0.85)', fontSize: 14 }}>📸 Foto Dokumentasi Disposal</div>
                                                 <div style={{ position: 'relative', overflow: 'hidden', display: 'inline-block' }}>
-                                                    <Button icon={<CameraOutlined />} type={disposalPhotoWms ? 'primary' : 'default'}>{disposalPhotoWms ? '✓ Foto Terupload' : 'Upload Foto'}</Button>
-                                                    <input type="file" accept="image/*" style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { message.error('Max 5MB'); return; } const reader = new FileReader(); reader.onload = (ev) => { setDisposalPhotoWms(ev.target?.result as string); message.success('Foto terupload'); }; reader.readAsDataURL(file); e.target.value = ''; }} />
+                                                    <Button icon={<CameraOutlined />} type={disposalPhotoWms.length ? 'primary' : 'default'}>
+                                                        {disposalPhotoWms.length ? `✓ ${disposalPhotoWms.length} Foto Terupload` : 'Upload Foto'}
+                                                    </Button>
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        multiple
+                                                        style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }}
+                                                        onChange={e => {
+                                                            void appendPhotoFiles(e.target.files, setDisposalPhotoWms);
+                                                            e.target.value = '';
+                                                        }}
+                                                    />
                                                 </div>
-                                                {disposalPhotoWms && (<div style={{ marginTop: 8 }}><img src={disposalPhotoWms} alt="Foto Disposal" style={{ maxWidth: 200, maxHeight: 150, borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)' }} /><Button type="text" size="small" danger onClick={() => setDisposalPhotoWms('')} style={{ display: 'block', marginTop: 4 }}>Hapus Foto</Button></div>)}
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                                                    {disposalPhotoWms.map((photo, index) => (
+                                                        <div key={`${index}-${photo.slice(0, 32)}`}>
+                                                            <img src={photo} alt={`Foto Dokumentasi Disposal ${index + 1}`} style={{ maxWidth: 200, maxHeight: 150, borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)' }} />
+                                                            <Button type="text" size="small" danger onClick={() => setDisposalPhotoWms(previous => previous.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 4 }}>
+                                                                Hapus Foto {index + 1}
+                                                            </Button>
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
                                         </div>
                                     </>
@@ -1067,6 +1143,8 @@ export default function BeritaAcaraInventoryPage() {
                                 const tglStr = docDate.date();
                                 const bulanStr = bulanNames[docDate.month()];
                                 const tahunStr = docDate.year();
+                                const physicalPhotos = normalizePhotos(previewDoc.photoFisik);
+                                const disposalPhotos = normalizePhotos(previewDoc.photoWms);
                                 return (
                                     <>
                                         <div style={{ fontSize: 11, lineHeight: 1.8, marginBottom: 16, textAlign: 'justify' }}>
@@ -1111,24 +1189,28 @@ export default function BeritaAcaraInventoryPage() {
                                         <DisposalSignatureBlock pic={previewDoc.checker} />
 
                                         {/* Photos */}
-                                        {(previewDoc.photoFisik || previewDoc.photoWms) && (
+                                        {(physicalPhotos.length > 0 || disposalPhotos.length > 0) && (
                                             <div className="page-break" style={{ pageBreakBefore: 'always', paddingTop: 16 }}>
                                                 <div style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 16, borderBottom: '1px solid #ddd', paddingBottom: 6 }}>
                                                     Lampiran Foto — {previewDoc.doc_number}
                                                 </div>
                                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
-                                                    {previewDoc.photoFisik && (
-                                                        <div>
-                                                            <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 8, color: '#333' }}>1. Foto Fisik Barang</div>
-                                                            <img src={previewDoc.photoFisik} alt="Foto Fisik Barang" style={{ width: '100%', maxHeight: 400, objectFit: 'contain', border: '1px solid #ccc', borderRadius: 4 }} />
+                                                    {physicalPhotos.map((photo, index) => (
+                                                        <div key={`physical-${index}`} style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+                                                            <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 8, color: '#333' }}>
+                                                                Foto Fisik Barang {physicalPhotos.length > 1 ? index + 1 : ''}
+                                                            </div>
+                                                            <img src={photo} alt={`Foto Fisik Barang ${index + 1}`} style={{ width: '100%', maxHeight: 400, objectFit: 'contain', border: '1px solid #ccc', borderRadius: 4 }} />
                                                         </div>
-                                                    )}
-                                                    {previewDoc.photoWms && (
-                                                        <div>
-                                                            <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 8, color: '#333' }}>2. Foto Dokumentasi Disposal</div>
-                                                            <img src={previewDoc.photoWms} alt="Foto Disposal" style={{ width: '100%', maxHeight: 400, objectFit: 'contain', border: '1px solid #ccc', borderRadius: 4 }} />
+                                                    ))}
+                                                    {disposalPhotos.map((photo, index) => (
+                                                        <div key={`disposal-${index}`} style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+                                                            <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 8, color: '#333' }}>
+                                                                Foto Dokumentasi Disposal {disposalPhotos.length > 1 ? index + 1 : ''}
+                                                            </div>
+                                                            <img src={photo} alt={`Foto Dokumentasi Disposal ${index + 1}`} style={{ width: '100%', maxHeight: 400, objectFit: 'contain', border: '1px solid #ccc', borderRadius: 4 }} />
                                                         </div>
-                                                    )}
+                                                    ))}
                                                 </div>
                                             </div>
                                         )}
