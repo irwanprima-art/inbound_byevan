@@ -68,7 +68,7 @@ const calcRemarks = (clockIn: string, clockOut: string): string => {
     return 'Anomaly';                          // above 12:00
 };
 
-interface AttRecord { id: number; date: string; nik: string; name: string; jobdesc: string; company: string; clock_in: string; clock_out: string; status: string; approval_status: string; approval_note: string; }
+interface AttRecord { id: number; date: string; nik: string; name: string; jobdesc: string; company: string; brand: string; status_employee: string; clock_in: string; clock_out: string; status: string; approval_status: string; approval_note: string; }
 interface EmpRecord { nik: string; name: string; status: string; }
 
 export default function AttendancePage() {
@@ -108,7 +108,14 @@ export default function AttendancePage() {
     useEffect(() => { fetchData(); }, [fetchData]);
 
     // Edit / Delete
-    const handleEdit = (r: AttRecord) => { setEditRecord(r); editForm.setFieldsValue(r); setEditModalOpen(true); };
+    const getEmployeeStatus = (r: AttRecord) =>
+        r.status_employee || empMap[r.nik?.toLowerCase()]?.status || '';
+
+    const handleEdit = (r: AttRecord) => {
+        setEditRecord(r);
+        editForm.setFieldsValue({ ...r, status_employee: getEmployeeStatus(r) });
+        setEditModalOpen(true);
+    };
     const handleSave = async () => {
         const vals = await editForm.validateFields();
         try { if (editRecord) { await attendancesApi.update(editRecord.id, vals); message.success('Data diupdate'); } setEditModalOpen(false); fetchData(); }
@@ -123,6 +130,26 @@ export default function AttendancePage() {
             message.success(`Company ${r.name}: ${company || '-'}`);
         } catch {
             message.error('Gagal menyimpan company');
+            fetchData();
+        }
+    };
+    const handleBrandChange = async (r: AttRecord, brand: string) => {
+        setData(prev => prev.map(x => (x.id === r.id ? { ...x, brand } : x)));
+        try {
+            await attendancesApi.update(r.id, { ...r, brand, updated_by: user?.username || '' });
+            message.success(`Brand ${r.name}: ${brand || '-'}`);
+        } catch {
+            message.error('Gagal menyimpan brand');
+            fetchData();
+        }
+    };
+    const handleEmployeeStatusChange = async (r: AttRecord, status_employee: string) => {
+        setData(prev => prev.map(x => (x.id === r.id ? { ...x, status_employee } : x)));
+        try {
+            await attendancesApi.update(r.id, { ...r, status_employee, updated_by: user?.username || '' });
+            message.success(`Status ${r.name}: ${status_employee || '-'}`);
+        } catch {
+            message.error('Gagal menyimpan status');
             fetchData();
         }
     };
@@ -269,11 +296,10 @@ export default function AttendancePage() {
 
     // Export
     const handleExport = () => {
-        const hdr = ['date', 'nik', 'name', 'company', 'status_employee', 'jobdesc', 'divisi', 'clock_in', 'clock_out', 'shift', 'workhour', 'overtime', 'remarks'];
+        const hdr = ['date', 'nik', 'name', 'company', 'brand', 'status_employee', 'jobdesc', 'divisi', 'clock_in', 'clock_out', 'shift', 'workhour', 'overtime', 'remarks'];
         const rows = filteredData.map(r => {
             const totalMin = calcWorkhourMin(r.clock_in, r.clock_out);
-            const emp = empMap[r.nik?.toLowerCase()];
-            return [r.date, r.nik, r.name, r.company, emp?.status || '', r.jobdesc, divisiMap[r.jobdesc] || '', r.clock_in, r.clock_out,
+            return [r.date, r.nik, r.name, r.company, r.brand, getEmployeeStatus(r), r.jobdesc, divisiMap[r.jobdesc] || '', r.clock_in, r.clock_out,
             r.clock_in && parseInt(r.clock_in) < 12 ? 'Shift 1' : 'Shift 2', formatMinutes(totalMin), calcOvertime(totalMin), calcRemarks(r.clock_in, r.clock_out),
             ].map(v => `"${v || ''}"`).join(',');
         });
@@ -328,6 +354,9 @@ export default function AttendancePage() {
     };
 
     const searchTerms = search.split('\n').map(t => t.trim().toLowerCase()).filter(Boolean);
+    const brandSelectOptions = [...new Set(data.map(r => r.brand?.trim()).filter((brand): brand is string => Boolean(brand)))]
+        .sort((a, b) => a.localeCompare(b))
+        .map(brand => ({ label: brand, value: brand }));
 
     const filteredData = data.filter(r => {
         if (dateRange) {
@@ -346,13 +375,28 @@ export default function AttendancePage() {
         { title: 'NIK', dataIndex: 'nik', key: 'nik', width: 90 },
         { title: 'Name', dataIndex: 'name', key: 'name', width: 130, sorter: (a: any, b: any) => a.name?.localeCompare(b.name) },
         {
-            title: 'Status', key: 'emp_status', width: 90,
+            title: 'Status', dataIndex: 'status_employee', key: 'emp_status', width: 120,
             filters: [{ text: 'Reguler', value: 'Reguler' }, { text: 'Tambahan', value: 'Tambahan' }],
-            onFilter: (value: any, r: AttRecord) => (empMap[r.nik?.toLowerCase()]?.status || '') === value,
+            onFilter: (value: any, r: AttRecord) => getEmployeeStatus(r) === value,
             render: (_: any, r: AttRecord) => {
-                const emp = empMap[r.nik?.toLowerCase()];
-                const st = emp?.status || '-';
-                return st === 'Reguler' ? <Tag color="blue">Reguler</Tag> : st === 'Tambahan' ? <Tag color="orange">Tambahan</Tag> : st;
+                const status = getEmployeeStatus(r);
+                if (!canEditCompany) {
+                    return status === 'Reguler' ? <Tag color="blue">Reguler</Tag> : status === 'Tambahan' ? <Tag color="orange">Tambahan</Tag> : status || '-';
+                }
+                return (
+                    <Select
+                        size="small"
+                        value={status || undefined}
+                        placeholder="-"
+                        options={[
+                            { label: 'Reguler', value: 'Reguler' },
+                            { label: 'Tambahan', value: 'Tambahan' },
+                        ]}
+                        onChange={value => handleEmployeeStatusChange(r, value || '')}
+                        style={{ width: 100 }}
+                        popupMatchSelectWidth={false}
+                    />
+                );
             },
         },
         {
@@ -379,6 +423,31 @@ export default function AttendancePage() {
                 if (!c) return <span style={{ color: 'rgba(255,255,255,0.3)' }}>-</span>;
                 const color = c === 'GTI' ? 'geekblue' : c === 'JC' ? 'purple' : c === 'ACI' ? 'cyan' : 'default';
                 return <Tag color={color}>{c}</Tag>;
+            },
+        },
+        {
+            title: 'Brand', dataIndex: 'brand', key: 'brand', width: 140,
+            filters: brandSelectOptions,
+            onFilter: (value: any, r: AttRecord) => r.brand === value,
+            render: (_: any, r: AttRecord) => {
+                if (canEditCompany) {
+                    return (
+                        <Select
+                            mode="tags"
+                            maxCount={1}
+                            size="small"
+                            value={r.brand ? [r.brand] : []}
+                            placeholder="-"
+                            options={brandSelectOptions}
+                            onChange={values => handleBrandChange(r, values[values.length - 1] || '')}
+                            style={{ width: 120 }}
+                            popupMatchSelectWidth={false}
+                        />
+                    );
+                }
+                return r.brand
+                    ? <Tag color="gold">{r.brand}</Tag>
+                    : <span style={{ color: 'rgba(255,255,255,0.3)' }}>-</span>;
             },
         },
         {
@@ -534,7 +603,7 @@ export default function AttendancePage() {
                     <Popover trigger="click" placement="bottomRight" content={<div style={{ width: 280 }}><div style={{ marginBottom: 8, fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>Masukkan keyword (satu per baris)</div><Input.TextArea value={search} onChange={e => setSearch(e.target.value)} placeholder={"Keyword 1\nKeyword 2\nKeyword 3"} autoSize={{ minRows: 4, maxRows: 10 }} style={{ marginBottom: 8 }} /><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>{searchTerms.length > 0 ? `${searchTerms.length} keyword aktif` : 'Tidak ada filter'}</span>{search && <Button size="small" danger onClick={() => setSearch('')}>Clear</Button>}</div></div>}><Badge count={searchTerms.length} size="small" offset={[-4, 4]}><Button icon={<SearchOutlined />}>{searchTerms.length > 0 ? `Search (${searchTerms.length})` : 'Search'}</Button></Badge></Popover>
                     <Button icon={<ReloadOutlined />} onClick={fetchData}>Refresh</Button>
                     <Upload accept=".csv" showUploadList={false} beforeUpload={handleImport}><Button icon={<UploadOutlined />}>Import</Button></Upload>
-                    <Button icon={<DownloadOutlined />} onClick={() => downloadCsvTemplate(['date', 'nik', 'name', 'company', 'jobdesc', 'clock_in', 'clock_out', 'status'], 'Attendance_template')}>Template</Button>
+                    <Button icon={<DownloadOutlined />} onClick={() => downloadCsvTemplate(['date', 'nik', 'name', 'company', 'brand', 'status_employee', 'jobdesc', 'clock_in', 'clock_out', 'status'], 'Attendance_template')}>Template</Button>
                     <Button icon={<DownloadOutlined />} onClick={handleExport}>Export</Button>
                     <DeleteFilteredButton
                         title="Attendance"
@@ -575,9 +644,20 @@ export default function AttendancePage() {
                     <Form.Item name="name" label="Name"><Input /></Form.Item>
                     <Form.Item name="jobdesc" label="Jobdesc"><Select options={jobdescOptions} /></Form.Item>
                     <Form.Item name="company" label="Company"><Select options={companySelectOptions} allowClear placeholder="Pilih Company" disabled={!canEditCompany} /></Form.Item>
+                    <Form.Item name="brand" label="Brand"><Input placeholder="Masukkan Brand" disabled={!canEditCompany} /></Form.Item>
+                    <Form.Item name="status_employee" label="Status Karyawan">
+                        <Select
+                            options={[
+                                { label: 'Reguler', value: 'Reguler' },
+                                { label: 'Tambahan', value: 'Tambahan' },
+                            ]}
+                            placeholder="Pilih Status"
+                            disabled={!canEditCompany}
+                        />
+                    </Form.Item>
                     <Form.Item name="clock_in" label="Clock In"><Input /></Form.Item>
                     <Form.Item name="clock_out" label="Clock Out"><Input /></Form.Item>
-                    <Form.Item name="status" label="Status"><Input /></Form.Item>
+                    <Form.Item name="status" label="Clock Status"><Input /></Form.Item>
                 </Form>
             </Modal>
 
