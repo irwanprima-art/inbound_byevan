@@ -25,6 +25,23 @@ const jobdescOptions = [
 // Company options — filled in manually by Leader/Supervisor (not at clock in/out)
 const companyOptions = ['GTI', 'JC', 'ACI'];
 const companySelectOptions = companyOptions.map(v => ({ label: v, value: v }));
+const brandOptions = [
+    'MARS',
+    'MAKUKU GROUP',
+    'COLGATE',
+    'ACEKID',
+    'COMFEE',
+    'MATTEL',
+    'FTI (SENKA, TSUBAKI, FINO & SUPERMILD)',
+    'GAABOR',
+    'OPPO',
+    'MMC',
+    'DOJAKO',
+    'ATK (Carton Box, Bubble Wrap, Lakban dll)',
+    'BIOLAGE',
+    'LOREAL',
+    'FIRDA',
+].map(brand => ({ label: brand, value: brand }));
 
 // Jobdesc → Divisi mapping
 const divisiMap: Record<string, string> = {
@@ -354,10 +371,6 @@ export default function AttendancePage() {
     };
 
     const searchTerms = search.split('\n').map(t => t.trim().toLowerCase()).filter(Boolean);
-    const brandSelectOptions = [...new Set(data.map(r => r.brand?.trim()).filter((brand): brand is string => Boolean(brand)))]
-        .sort((a, b) => a.localeCompare(b))
-        .map(brand => ({ label: brand, value: brand }));
-
     const filteredData = data.filter(r => {
         if (dateRange) {
             const d = dayjs(r.date);
@@ -427,19 +440,18 @@ export default function AttendancePage() {
         },
         {
             title: 'Brand', dataIndex: 'brand', key: 'brand', width: 140,
-            filters: brandSelectOptions,
+            filters: brandOptions,
             onFilter: (value: any, r: AttRecord) => r.brand === value,
             render: (_: any, r: AttRecord) => {
                 if (canEditCompany) {
                     return (
                         <Select
-                            mode="tags"
-                            maxCount={1}
                             size="small"
-                            value={r.brand ? [r.brand] : []}
+                            value={r.brand || undefined}
                             placeholder="-"
-                            options={brandSelectOptions}
-                            onChange={values => handleBrandChange(r, values[values.length - 1] || '')}
+                            options={brandOptions}
+                            allowClear
+                            onChange={value => handleBrandChange(r, value || '')}
                             style={{ width: 120 }}
                             popupMatchSelectWidth={false}
                         />
@@ -644,7 +656,9 @@ export default function AttendancePage() {
                     <Form.Item name="name" label="Name"><Input /></Form.Item>
                     <Form.Item name="jobdesc" label="Jobdesc"><Select options={jobdescOptions} /></Form.Item>
                     <Form.Item name="company" label="Company"><Select options={companySelectOptions} allowClear placeholder="Pilih Company" disabled={!canEditCompany} /></Form.Item>
-                    <Form.Item name="brand" label="Brand"><Input placeholder="Masukkan Brand" disabled={!canEditCompany} /></Form.Item>
+                    <Form.Item name="brand" label="Brand">
+                        <Select options={brandOptions} allowClear placeholder="Pilih Brand" disabled={!canEditCompany} />
+                    </Form.Item>
                     <Form.Item name="status_employee" label="Status Karyawan">
                         <Select
                             options={[
