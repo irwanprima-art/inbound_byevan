@@ -41,6 +41,7 @@ const brandOptions = [
     'BIOLAGE',
     'LOREAL',
     'FIRDA',
+    'Multi-Brand',
 ].map(brand => ({ label: brand, value: brand }));
 
 // Jobdesc → Divisi mapping
@@ -85,7 +86,7 @@ const calcRemarks = (clockIn: string, clockOut: string): string => {
     return 'Anomaly';                          // above 12:00
 };
 
-interface AttRecord { id: number; date: string; nik: string; name: string; jobdesc: string; company: string; brand: string; status_employee: string; clock_in: string; clock_out: string; status: string; approval_status: string; approval_note: string; }
+interface AttRecord { id: number; date: string; nik: string; name: string; jobdesc: string; company: string; brand: string; note: string; status_employee: string; clock_in: string; clock_out: string; status: string; approval_status: string; approval_note: string; }
 interface EmpRecord { nik: string; name: string; status: string; }
 
 export default function AttendancePage() {
@@ -95,6 +96,7 @@ export default function AttendancePage() {
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [selectedKeys, setSelectedKeys] = useState<number[]>([]);
+    const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
     const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
     const [editRecord, setEditRecord] = useState<AttRecord | null>(null);
     const [editModalOpen, setEditModalOpen] = useState(false);
@@ -157,6 +159,21 @@ export default function AttendancePage() {
             message.success(`Brand ${r.name}: ${brand || '-'}`);
         } catch {
             message.error('Gagal menyimpan brand');
+            fetchData();
+        }
+    };
+    const handleNoteSave = async (r: AttRecord, note: string) => {
+        setData(prev => prev.map(x => (x.id === r.id ? { ...x, note } : x)));
+        setNoteDrafts(prev => {
+            const next = { ...prev };
+            delete next[r.id];
+            return next;
+        });
+        try {
+            await attendancesApi.update(r.id, { ...r, note, updated_by: user?.username || '' });
+            message.success(`Note ${r.name} berhasil disimpan`);
+        } catch {
+            message.error('Gagal menyimpan note');
             fetchData();
         }
     };
@@ -313,10 +330,10 @@ export default function AttendancePage() {
 
     // Export
     const handleExport = () => {
-        const hdr = ['date', 'nik', 'name', 'company', 'brand', 'status_employee', 'jobdesc', 'divisi', 'clock_in', 'clock_out', 'shift', 'workhour', 'overtime', 'remarks'];
+        const hdr = ['date', 'nik', 'name', 'company', 'brand', 'note', 'status_employee', 'jobdesc', 'divisi', 'clock_in', 'clock_out', 'shift', 'workhour', 'overtime', 'remarks'];
         const rows = filteredData.map(r => {
             const totalMin = calcWorkhourMin(r.clock_in, r.clock_out);
-            return [r.date, r.nik, r.name, r.company, r.brand, getEmployeeStatus(r), r.jobdesc, divisiMap[r.jobdesc] || '', r.clock_in, r.clock_out,
+            return [r.date, r.nik, r.name, r.company, r.brand, r.note, getEmployeeStatus(r), r.jobdesc, divisiMap[r.jobdesc] || '', r.clock_in, r.clock_out,
             r.clock_in && parseInt(r.clock_in) < 12 ? 'Shift 1' : 'Shift 2', formatMinutes(totalMin), calcOvertime(totalMin), calcRemarks(r.clock_in, r.clock_out),
             ].map(v => `"${v || ''}"`).join(',');
         });
@@ -461,6 +478,24 @@ export default function AttendancePage() {
                     ? <Tag color="gold">{r.brand}</Tag>
                     : <span style={{ color: 'rgba(255,255,255,0.3)' }}>-</span>;
             },
+        },
+        {
+            title: 'Note', dataIndex: 'note', key: 'note', width: 220,
+            render: (_: any, r: AttRecord) => canEditCompany ? (
+                <Input
+                    size="small"
+                    value={noteDrafts[r.id] ?? r.note ?? ''}
+                    placeholder="Tambahkan note"
+                    onChange={event => setNoteDrafts(prev => ({ ...prev, [r.id]: event.target.value }))}
+                    onPressEnter={event => {
+                        event.currentTarget.blur();
+                    }}
+                    onBlur={() => {
+                        const note = noteDrafts[r.id];
+                        if (note !== undefined && note !== (r.note || '')) void handleNoteSave(r, note);
+                    }}
+                />
+            ) : r.note || <span style={{ color: 'rgba(255,255,255,0.3)' }}>-</span>,
         },
         {
             title: 'Jobdesc', dataIndex: 'jobdesc', key: 'jobdesc', width: 130,
@@ -615,7 +650,7 @@ export default function AttendancePage() {
                     <Popover trigger="click" placement="bottomRight" content={<div style={{ width: 280 }}><div style={{ marginBottom: 8, fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>Masukkan keyword (satu per baris)</div><Input.TextArea value={search} onChange={e => setSearch(e.target.value)} placeholder={"Keyword 1\nKeyword 2\nKeyword 3"} autoSize={{ minRows: 4, maxRows: 10 }} style={{ marginBottom: 8 }} /><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>{searchTerms.length > 0 ? `${searchTerms.length} keyword aktif` : 'Tidak ada filter'}</span>{search && <Button size="small" danger onClick={() => setSearch('')}>Clear</Button>}</div></div>}><Badge count={searchTerms.length} size="small" offset={[-4, 4]}><Button icon={<SearchOutlined />}>{searchTerms.length > 0 ? `Search (${searchTerms.length})` : 'Search'}</Button></Badge></Popover>
                     <Button icon={<ReloadOutlined />} onClick={fetchData}>Refresh</Button>
                     <Upload accept=".csv" showUploadList={false} beforeUpload={handleImport}><Button icon={<UploadOutlined />}>Import</Button></Upload>
-                    <Button icon={<DownloadOutlined />} onClick={() => downloadCsvTemplate(['date', 'nik', 'name', 'company', 'brand', 'status_employee', 'jobdesc', 'clock_in', 'clock_out', 'status'], 'Attendance_template')}>Template</Button>
+                    <Button icon={<DownloadOutlined />} onClick={() => downloadCsvTemplate(['date', 'nik', 'name', 'company', 'brand', 'note', 'status_employee', 'jobdesc', 'clock_in', 'clock_out', 'status'], 'Attendance_template')}>Template</Button>
                     <Button icon={<DownloadOutlined />} onClick={handleExport}>Export</Button>
                     <DeleteFilteredButton
                         title="Attendance"
@@ -658,6 +693,9 @@ export default function AttendancePage() {
                     <Form.Item name="company" label="Company"><Select options={companySelectOptions} allowClear placeholder="Pilih Company" disabled={!canEditCompany} /></Form.Item>
                     <Form.Item name="brand" label="Brand">
                         <Select options={brandOptions} allowClear placeholder="Pilih Brand" disabled={!canEditCompany} />
+                    </Form.Item>
+                    <Form.Item name="note" label="Note">
+                        <Input.TextArea rows={3} placeholder="Tambahkan note" disabled={!canEditCompany} />
                     </Form.Item>
                     <Form.Item name="status_employee" label="Status Karyawan">
                         <Select

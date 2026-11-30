@@ -275,6 +275,7 @@ type Attendance struct {
 	Status         string         `gorm:"column:status" json:"status"`
 	Company        string         `gorm:"column:company;default:''" json:"company"`
 	Brand          string         `gorm:"column:brand;default:''" json:"brand"`
+	Note           string         `gorm:"column:note;type:text" json:"note"`
 	StatusEmployee string         `gorm:"column:status_employee;default:''" json:"status_employee"`
 	ApprovalStatus string         `gorm:"column:approval_status;default:''" json:"approval_status"`
 	ApprovalNote   string         `gorm:"column:approval_note" json:"approval_note"`
