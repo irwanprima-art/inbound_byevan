@@ -92,6 +92,7 @@ func AutoMigrate() {
 		&models.OrderPerBrand{},
 		&models.Workflow{},
 		&models.InventoryProject{},
+		&models.InventoryTransferOrder{},
 		&models.HeatmapOverride{},
 		&models.ReturnUnboxing{},
 	)

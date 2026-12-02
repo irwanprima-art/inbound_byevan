@@ -483,6 +483,24 @@ type InventoryProject struct {
 	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
+// InventoryTransferOrder tracks quantities transferred between warehouses.
+type InventoryTransferOrder struct {
+	ID              uint           `gorm:"primaryKey" json:"id"`
+	DateOut         FlexDate       `gorm:"column:date_out;type:text;index" json:"date_out"`
+	TransferOrderNo string         `gorm:"column:transfer_order_no;index" json:"transfer_order_no"`
+	Sku             string         `gorm:"column:sku;index" json:"sku"`
+	Description     string         `gorm:"column:description" json:"description"`
+	OutQty          int            `gorm:"column:out_qty" json:"out_qty"`
+	WhFrom          string         `gorm:"column:wh_from" json:"wh_from"`
+	QtyIn           int            `gorm:"column:qty_in" json:"qty_in"`
+	WhTo            string         `gorm:"column:wh_to" json:"wh_to"`
+	DateIn          FlexDate       `gorm:"column:date_in;type:text;index" json:"date_in"`
+	UpdatedBy       string         `gorm:"column:updated_by" json:"updated_by"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+	DeletedAt       gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
 // HeatmapOverride represents a manual location override in the storage heatmap
 type HeatmapOverride struct {
 	ID        uint           `gorm:"primaryKey" json:"id"`

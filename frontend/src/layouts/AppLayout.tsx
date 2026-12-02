@@ -42,6 +42,7 @@ import RejectReturnPage from '../pages/RejectReturnPage';
 import OrderPerBrandPage from '../pages/OrderPerBrandPage';
 import WorkflowPage from '../pages/WorkflowPage';
 import InventoryProjectPage from '../pages/InventoryProjectPage';
+import InventoryTransferOrderPage from '../pages/InventoryTransferOrderPage';
 import QuarantineLabelPage from '../pages/QuarantineLabelPage';
 
 const { Header, Sider, Content } = Layout;
@@ -84,6 +85,7 @@ const NAV_ITEMS: NavItem[] = [
     { key: '/qc-returns', icon: <RollbackOutlined />, label: 'QC Return', group: 'inventory' },
     { key: '/berita-acara-inventory', icon: <FileTextOutlined />, label: 'Berita Acara', group: 'inventory' },
     { key: '/inventory-project', icon: <ProjectOutlined />, label: 'Inventory Project', group: 'inventory' },
+    { key: '/inventory-transfer-order', icon: <SwapOutlined />, label: 'Transfer Order', group: 'inventory' },
     { key: '/quarantine-label', icon: <PrinterOutlined />, label: 'Quarantine Label', group: 'inventory' },
     { key: '/attendance', icon: <ClockCircleOutlined />, label: 'Attendance', group: 'manpower' },
     { key: '/employees', icon: <IdcardOutlined />, label: 'Employees', group: 'manpower' },
@@ -124,6 +126,7 @@ const PAGE_ID_MAP: Record<string, string> = {
     '/inbound-case': 'inbound-case',
     '/workflow': 'workflow',
     '/inventory-project': 'inventory-project',
+    '/inventory-transfer-order': 'inventory-transfer-order',
     '/quarantine-label': 'quarantine-label',
 };
 
@@ -158,6 +161,7 @@ const PAGE_COMPONENTS: Record<string, React.ReactNode> = {
     '/inbound-case': <InboundCasePage />,
     '/workflow': <WorkflowPage />,
     '/inventory-project': <InventoryProjectPage />,
+    '/inventory-transfer-order': <InventoryTransferOrderPage />,
     '/quarantine-label': <QuarantineLabelPage />,
     '/settings': <SettingsPage />,
 };
@@ -190,6 +194,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
     '/berita-acara': <FileTextOutlined />,
     '/berita-acara-inventory': <FileTextOutlined />,
     '/inventory-project': <ProjectOutlined />,
+    '/inventory-transfer-order': <SwapOutlined />,
     '/quarantine-label': <PrinterOutlined />,
     '/workflow': <NodeIndexOutlined />,
 };

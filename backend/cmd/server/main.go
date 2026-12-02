@@ -174,6 +174,9 @@ func main() {
 	inventoryProjects := handlers.NewResource[models.InventoryProject]("inventory-projects")
 	inventoryProjects.RegisterRoutes(protected.Group("/inventory-projects"))
 
+	inventoryTransferOrders := handlers.NewResource[models.InventoryTransferOrder]("inventory-transfer-orders")
+	inventoryTransferOrders.RegisterRoutes(protected.Group("/inventory-transfer-orders"))
+
 	heatmapOverrides := handlers.NewResource[models.HeatmapOverride]("heatmap-overrides")
 	heatmapOverrides.RegisterRoutes(protected.Group("/heatmap-overrides"))
 
