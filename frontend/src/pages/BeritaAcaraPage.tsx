@@ -416,6 +416,7 @@ export default function BeritaAcaraPage() {
                                                         onChange={(val: string) => handleItemChange(i, 'note', val || '')}
                                                         options={[
                                                             { value: 'Wrapping Sobek', label: 'Wrapping Sobek' },
+                                                            { value: 'Kemasan Kotor', label: 'Kemasan Kotor' },
                                                             { value: 'Barang Basah', label: 'Barang Basah' },
                                                             { value: 'Barang Sobek', label: 'Barang Sobek' },
                                                             { value: 'Produk Expired/NED', label: 'Produk Expired/NED' },
