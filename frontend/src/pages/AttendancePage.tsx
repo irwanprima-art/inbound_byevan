@@ -42,6 +42,7 @@ const brandOptions = [
     'LOREAL',
     'FIRDA',
     'Multi-Brand',
+    'CLEARANCE',
 ].map(brand => ({ label: brand, value: brand }));
 
 // Jobdesc → Divisi mapping
