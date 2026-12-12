@@ -13,9 +13,11 @@ import { useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 
 export default function ArrivalsPage() {
     const { user } = useAuth();
+    const pageActive = usePageActive();
     const isSupervisor = user?.role === 'supervisor';
     const [searchParams] = useSearchParams();
     const [data, setData] = useState<any[]>([]);
@@ -54,9 +56,10 @@ export default function ArrivalsPage() {
 
     // Auto-refresh every 60 seconds (silent — no loading spinner)
     useEffect(() => {
+        if (!pageActive) return;
         const interval = setInterval(() => { fetchAll(true); }, 60000);
         return () => clearInterval(interval);
-    }, [fetchAll]);
+    }, [fetchAll, pageActive]);
 
     // Build lookup: receipt_no → { receiveQty, putawayQty, firstReceiveTime, lastPutawayTime } from transactions
     const txLookup = useMemo(() => {
@@ -387,7 +390,7 @@ export default function ArrivalsPage() {
                 message.success(`${deduplicatedEntries.length} data berhasil ditambahkan`);
             }
             setModalOpen(false);
-            fetchAll();
+            fetchAll(true);
         } catch (err: any) {
             if (err.response) message.error('Error: ' + (err.response?.data?.error || 'Unknown'));
         }
@@ -396,14 +399,14 @@ export default function ArrivalsPage() {
     const handleDelete = async (id: number) => {
         await arrivalsApi.remove(id);
         message.success('Data dihapus');
-        fetchAll();
+        fetchAll(true);
     };
 
     const handleBulkDelete = async () => {
         await arrivalsApi.bulkDelete(selectedKeys as number[]);
         message.success(`${selectedKeys.length} data dihapus`);
         setSelectedKeys([]);
-        fetchAll();
+        fetchAll(true);
     };
 
     const handleClearAll = () => {
@@ -418,7 +421,7 @@ export default function ArrivalsPage() {
                     await arrivalsApi.sync([]);
                     message.success('Semua data Inbound Arrival berhasil dihapus');
                     setSelectedKeys([]);
-                    fetchAll();
+                    fetchAll(true);
                 } catch { message.error('Gagal menghapus semua data'); }
             },
         });
@@ -541,7 +544,7 @@ export default function ArrivalsPage() {
 
                 message.destroy(msgKey);
                 message.success(`✅ ${toUpdate.length} updated, ${toCreate.length} created`);
-                fetchAll();
+                fetchAll(true);
             } catch {
                 message.error('Import gagal');
             }
@@ -556,7 +559,7 @@ export default function ArrivalsPage() {
     const handleDeleteFiltered = async () => {
         await bulkDeleteIds(arrivalsApi.bulkDelete, tableFilteredData.map(row => row.id));
         setSelectedKeys([]);
-        fetchAll();
+        fetchAll(true);
     };
 
     return (

@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 import { returnReceivesApi, returnTransactionsApi } from '../api/client';
 import { normalizeDate, downloadCsvTemplate } from '../utils/csvTemplate';
 import DeleteFilteredButton from '../components/DeleteFilteredButton';
@@ -16,6 +17,7 @@ import { bulkDeleteIds } from '../utils/bulkDeleteIds';
 
 export default function ReturnReceivePage() {
     const { user } = useAuth();
+    const pageActive = usePageActive();
     const isSupervisor = user?.role === 'supervisor';
     const [searchParams] = useSearchParams();
     const [data, setData] = useState<any[]>([]);
@@ -47,9 +49,10 @@ export default function ReturnReceivePage() {
 
     useEffect(() => { fetchAll(); }, [fetchAll]);
     useEffect(() => {
+        if (!pageActive) return;
         const iv = setInterval(() => { fetchAll(true); }, 60000);
         return () => clearInterval(iv);
-    }, [fetchAll]);
+    }, [fetchAll, pageActive]);
 
     /* ── Enrich: First Receive & Last Putaway from Return Transaction ── */
     const txLookup = useMemo(() => {
@@ -165,21 +168,21 @@ export default function ReturnReceivePage() {
             if (editId) { await returnReceivesApi.update(editId, vals); message.success('Data diupdate'); }
             else { await returnReceivesApi.create(vals); message.success('Data ditambahkan'); }
             setModalOpen(false);
-            fetchAll();
+            fetchAll(true);
         } catch (err: any) {
             if (err.response) message.error('Error: ' + (err.response?.data?.error || 'Unknown'));
         }
     };
 
-    const handleDelete = async (id: number) => { await returnReceivesApi.remove(id); message.success('Data dihapus'); fetchAll(); };
-    const handleBulkDelete = async () => { await returnReceivesApi.bulkDelete(selectedKeys as number[]); message.success(`${selectedKeys.length} data dihapus`); setSelectedKeys([]); fetchAll(); };
+    const handleDelete = async (id: number) => { await returnReceivesApi.remove(id); message.success('Data dihapus'); fetchAll(true); };
+    const handleBulkDelete = async () => { await returnReceivesApi.bulkDelete(selectedKeys as number[]); message.success(`${selectedKeys.length} data dihapus`); setSelectedKeys([]); fetchAll(true); };
     const handleClearAll = () => {
         Modal.confirm({
             title: '⚠️ Clear All Data',
             content: `Apakah Anda yakin ingin menghapus SEMUA ${data.length} data Return Receive? Tindakan ini tidak bisa dibatalkan!`,
             okText: 'Ya, Hapus Semua', okType: 'danger', cancelText: 'Batal',
             onOk: async () => {
-                try { await returnReceivesApi.sync([]); message.success('Semua data berhasil dihapus'); setSelectedKeys([]); fetchAll(); }
+                try { await returnReceivesApi.sync([]); message.success('Semua data berhasil dihapus'); setSelectedKeys([]); fetchAll(true); }
                 catch { message.error('Gagal menghapus semua data'); }
             },
         });
@@ -292,7 +295,7 @@ export default function ReturnReceivePage() {
                 }
                 message.destroy(msgKey);
                 message.success(`✅ ${rows.length} data berhasil diimport`);
-                fetchAll();
+                fetchAll(true);
             } catch { message.error('Import gagal'); }
         };
         reader.readAsText(file);
@@ -306,7 +309,7 @@ export default function ReturnReceivePage() {
     const handleDeleteFiltered = async () => {
         await bulkDeleteIds(returnReceivesApi.bulkDelete, tableFilteredData.map(row => row.id));
         setSelectedKeys([]);
-        fetchAll();
+        fetchAll(true);
     };
 
     const templateHeaders = ['return_date', 'receive_date', 'brand', 'receipt_no', 'ref_no', 'owner', 'arrival_date', 'tracking_no', 'sku', 'stock_status', 'return_qty', 'operator', 'return_reason', 'reason_group'];

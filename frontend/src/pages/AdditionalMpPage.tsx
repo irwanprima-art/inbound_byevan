@@ -3,6 +3,7 @@ import { Button, Select, Space, Typography, message, Modal, DatePicker, InputNum
 import { LeftOutlined, RightOutlined, ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { additionalMpApi, attendancesApi, employeesApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 import dayjs from 'dayjs';
 
 const { Title } = Typography;
@@ -22,6 +23,7 @@ const CAN_EDIT_ROLES = ['supervisor', 'leader'];
 
 export default function AdditionalMpPage() {
     const { user } = useAuth();
+    const pageActive = usePageActive();
     const canEdit = CAN_EDIT_ROLES.includes(user?.role || '');
 
     const [data, setData] = useState<any[]>([]);
@@ -60,9 +62,10 @@ export default function AdditionalMpPage() {
 
     // Auto-refresh every 60s (silent — no loading spinner)
     useEffect(() => {
+        if (!pageActive) return;
         const interval = setInterval(() => { fetchData(true); }, 60000);
         return () => clearInterval(interval);
-    }, [fetchData]);
+    }, [fetchData, pageActive]);
 
     // Filter data by month
     const filteredData = useMemo(() => {
@@ -143,7 +146,7 @@ export default function AdditionalMpPage() {
                 message.success('Data berhasil ditambahkan');
             }
             setModalOpen(false);
-            fetchData();
+            fetchData(true);
         } catch {
             message.error('Gagal menyimpan data');
         } finally {
@@ -156,7 +159,7 @@ export default function AdditionalMpPage() {
         try {
             await additionalMpApi.remove(id);
             message.success('Data berhasil dihapus');
-            fetchData();
+            fetchData(true);
         } catch {
             message.error('Gagal menghapus data');
         }

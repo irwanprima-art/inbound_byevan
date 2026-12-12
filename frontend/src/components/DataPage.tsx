@@ -15,6 +15,7 @@ import { Resizable } from 'react-resizable';
 import 'react-resizable/css/styles.css';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 
@@ -91,6 +92,7 @@ export default function DataPage<T extends { id: number }>({
     title, api, columns, formFields, csvHeaders, parseCSVRow, columnMap, numberFields, /* computeSearchText removed */ dateField, extraFilterUi, filteredDeleteParams, columnSearchFields, extraFilterFn, extraButtons, enrichData, exportHeaders, exportRowMapper, hideEdit,
 }: DataPageProps<T>) {
     const { user } = useAuth();
+    const pageActive = usePageActive();
     const [searchParams] = useSearchParams();
     const [data, setData] = useState<T[]>([]);
     const [loading, setLoading] = useState(false);
@@ -168,9 +170,10 @@ export default function DataPage<T extends { id: number }>({
 
     // Auto-refresh every 60 seconds (silent — no loading spinner)
     useEffect(() => {
+        if (!pageActive) return;
         const interval = setInterval(() => { fetchData(true); }, 60000);
         return () => clearInterval(interval);
-    }, [fetchData]);
+    }, [fetchData, pageActive]);
 
     const handleAdd = () => {
         setEditRecord(null);
@@ -205,7 +208,7 @@ export default function DataPage<T extends { id: number }>({
                 message.success('Data berhasil ditambahkan');
             }
             setModalOpen(false);
-            fetchData();
+            fetchData(true);
         } catch (err: any) {
             if (err.response) message.error('Gagal menyimpan: ' + (err.response?.data?.error || ''));
         }
@@ -215,7 +218,7 @@ export default function DataPage<T extends { id: number }>({
         try {
             await api.remove(id);
             message.success('Data berhasil dihapus');
-            fetchData();
+            fetchData(true);
         } catch {
             message.error('Gagal menghapus');
         }
@@ -226,7 +229,7 @@ export default function DataPage<T extends { id: number }>({
             await api.bulkDelete(selectedKeys as number[]);
             message.success(`${selectedKeys.length} data berhasil dihapus`);
             setSelectedKeys([]);
-            fetchData();
+            fetchData(true);
         } catch {
             message.error('Gagal menghapus');
         }
@@ -269,7 +272,7 @@ export default function DataPage<T extends { id: number }>({
                     message.success(`${deleted} data ${title} berhasil dihapus`);
                     setSelectedKeys([]);
                     setTableFilters({});
-                    fetchData();
+                    fetchData(true);
                 } catch (error) {
                     const serverMessage = isAxiosError<{ error?: string }>(error)
                         ? error.response?.data?.error
@@ -292,7 +295,7 @@ export default function DataPage<T extends { id: number }>({
                     await api.sync([]);
                     message.success(`Semua data ${title} berhasil dihapus`);
                     setSelectedKeys([]);
-                    fetchData();
+                    fetchData(true);
                 } catch {
                     message.error('Gagal menghapus semua data');
                 }
@@ -389,11 +392,11 @@ export default function DataPage<T extends { id: number }>({
                 }
                 message.destroy(msgKey);
                 message.success(`✅ ${imported} data berhasil diimport`);
-                fetchData();
+                fetchData(true);
             } catch {
                 message.destroy(msgKey);
                 message.error(`Gagal import (${imported}/${parsed.length} berhasil)`);
-                if (imported > 0) fetchData();
+                if (imported > 0) fetchData(true);
             }
         };
         reader.readAsText(file);

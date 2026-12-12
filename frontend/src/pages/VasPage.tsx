@@ -13,6 +13,7 @@ import { downloadCsvTemplate, normalizeDateTime, normalizeDate } from '../utils/
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 import DeleteFilteredButton from '../components/DeleteFilteredButton';
 import useFilteredTableData from '../hooks/useFilteredTableData';
 import { bulkDeleteIds } from '../utils/bulkDeleteIds';
@@ -39,6 +40,7 @@ interface ActiveTask {
 
 export default function VasPage() {
     const { user } = useAuth();
+    const pageActive = usePageActive();
     const isSupervisor = user?.role === 'supervisor';
     // ─── Data table state ───────────────────────
     const [data, setData] = useState<any[]>([]);
@@ -135,9 +137,10 @@ export default function VasPage() {
 
     // Auto-refresh every 60 seconds (silent — no loading spinner)
     useEffect(() => {
+        if (!pageActive) return;
         const interval = setInterval(() => { fetchData(true); }, 60000);
         return () => clearInterval(interval);
-    }, [fetchData]);
+    }, [fetchData, pageActive]);
 
     // ─── Global timer for all active tasks ─────
     useEffect(() => {
@@ -325,7 +328,7 @@ export default function VasPage() {
             // Remove from active
             setActiveTasks(prev => prev.filter(t => t.id !== qtyModalTask.id));
             setQtyModalTask(null);
-            fetchData();
+            fetchData(true);
         } catch (err: any) {
             message.error('Gagal menyimpan: ' + (err.response?.data?.error || ''));
         }
@@ -462,7 +465,7 @@ export default function VasPage() {
                 message.success('Data ditambahkan');
             }
             setModalOpen(false);
-            fetchData();
+            fetchData(true);
         } catch (err: any) {
             if (err.response) message.error('Error: ' + (err.response?.data?.error || ''));
         }
@@ -471,14 +474,14 @@ export default function VasPage() {
     const handleDelete = async (id: number) => {
         await vasApi.remove(id);
         message.success('Data dihapus');
-        fetchData();
+        fetchData(true);
     };
 
     const handleBulkDelete = async () => {
         await vasApi.bulkDelete(selectedKeys as number[]);
         message.success(`${selectedKeys.length} data dihapus`);
         setSelectedKeys([]);
-        fetchData();
+        fetchData(true);
     };
 
     const handleClearAll = () => {
@@ -493,7 +496,7 @@ export default function VasPage() {
                     await vasApi.sync([]);
                     message.success('Semua data VAS berhasil dihapus');
                     setSelectedKeys([]);
-                    fetchData();
+                    fetchData(true);
                 } catch { message.error('Gagal menghapus semua data'); }
             },
         });
@@ -554,7 +557,7 @@ export default function VasPage() {
                 }
                 message.destroy(msgKey);
                 message.success(`✅ ${imported} data imported`);
-                fetchData();
+                fetchData(true);
             } catch { message.error('Import gagal'); }
         };
         reader.readAsText(file);
@@ -587,7 +590,7 @@ export default function VasPage() {
     const handleDeleteFiltered = async () => {
         await bulkDeleteIds(vasApi.bulkDelete, tableFilteredData.map(row => row.id));
         setSelectedKeys([]);
-        fetchData();
+        fetchData(true);
     };
 
     return (

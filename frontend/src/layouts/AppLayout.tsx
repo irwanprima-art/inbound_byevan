@@ -10,6 +10,7 @@ import {
     } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth, hasPageAccess } from '../contexts/AuthContext';
+import ActivePageProvider from '../contexts/ActivePageProvider';
 
 // Lazy imports for all pages
 import DashboardPage from '../pages/DashboardPage';
@@ -514,7 +515,9 @@ export default function AppLayout() {
                             key={tab.key}
                             style={{ display: activeTab === tab.key ? 'block' : 'none' }}
                         >
-                            {PAGE_COMPONENTS[tab.key]}
+                            <ActivePageProvider active={activeTab === tab.key}>
+                                {PAGE_COMPONENTS[tab.key]}
+                            </ActivePageProvider>
                         </div>
                     ))}
                 </Content>

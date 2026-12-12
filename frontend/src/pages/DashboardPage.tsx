@@ -4,6 +4,7 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { arrivalsApi, transactionsApi, vasApi, dccApi, damagesApi, sohApi, qcReturnsApi, locationsApi, attendancesApi, employeesApi, unloadingsApi, schedulesApi, additionalMpApi, inboundCasesApi, inboundRejectionsApi, beritaAcaraApi, returnReceivesApi, rejectReturnsApi, orderPerBrandsApi, returnTransactionsApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 
 import DashboardInboundTab from './dashboard/DashboardInboundTab';
 import DashboardInventoryTab from './dashboard/DashboardInventoryTab';
@@ -29,6 +30,7 @@ const TAB_GROUPS: Record<string, string> = {
 
 export default function DashboardPage() {
     const { user } = useAuth();
+    const pageActive = usePageActive();
     const isKeyAccount = user?.role === 'key_account';
     const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
     const [activeTab, setActiveTab] = useState(isKeyAccount ? 'aging_stock' : 'inbound');
@@ -128,12 +130,13 @@ export default function DashboardPage() {
     // Auto-refresh: reload the currently active tab's group every 30 seconds
     useEffect(() => {
         if (refreshRef.current) clearInterval(refreshRef.current);
+        if (!pageActive) return;
         refreshRef.current = setInterval(() => {
             const group = TAB_GROUPS[activeTab];
             if (group) fetchGroup(group);
         }, 30000);
         return () => { if (refreshRef.current) clearInterval(refreshRef.current); };
-    }, [activeTab, fetchGroup]);
+    }, [activeTab, fetchGroup, pageActive]);
 
     // === DATE FILTER HELPER ===
     // Backend now returns dates in consistent YYYY-MM-DD format via FlexDate

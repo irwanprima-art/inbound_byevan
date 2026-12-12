@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { inboundRejectionsApi, beritaAcaraApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageActive } from '../contexts/ActivePageContext';
 import dayjs from 'dayjs';
 import DeleteFilteredButton from '../components/DeleteFilteredButton';
 import useFilteredTableData from '../hooks/useFilteredTableData';
@@ -16,6 +17,7 @@ import { bulkDeleteIds } from '../utils/bulkDeleteIds';
 
 export default function InboundRejectionPage() {
     useAuth();
+    const pageActive = usePageActive();
 
     const [data, setData] = useState<any[]>([]);
     const [baData, setBaData] = useState<any[]>([]);
@@ -44,9 +46,10 @@ export default function InboundRejectionPage() {
 
     useEffect(() => { fetchAll(); }, [fetchAll]);
     useEffect(() => {
+        if (!pageActive) return;
         const iv = setInterval(() => { fetchAll(true); }, 60000);
         return () => clearInterval(iv);
-    }, [fetchAll]);
+    }, [fetchAll, pageActive]);
 
     // Build rows: auto-sync from BA "Penolakan barang" + manual entries
     const allRows = useMemo(() => {
@@ -118,7 +121,7 @@ export default function InboundRejectionPage() {
                 message.success('Data ditambahkan');
             }
             setModalOpen(false);
-            fetchAll();
+            fetchAll(true);
         } catch (err: any) {
             if (err.response) message.error('Error: ' + (err.response?.data?.error || 'Unknown'));
         }
@@ -127,14 +130,14 @@ export default function InboundRejectionPage() {
     const handleDelete = async (id: number) => {
         await inboundRejectionsApi.remove(id);
         message.success('Dihapus');
-        fetchAll();
+        fetchAll(true);
     };
 
     const handleBulkDelete = async () => {
         const numericIds = (selectedKeys as number[]).filter(k => typeof k === 'number');
         await inboundRejectionsApi.bulkDelete(numericIds);
         setSelectedKeys([]);
-        fetchAll();
+        fetchAll(true);
     };
 
     // CSV Export
@@ -177,7 +180,7 @@ export default function InboundRejectionPage() {
             try {
                 await inboundRejectionsApi.batchImport(rows);
                 message.success(`${rows.length} data imported`);
-                fetchAll();
+                fetchAll(true);
             } catch { message.error('Import gagal'); }
         };
         reader.readAsText(file);
@@ -218,7 +221,7 @@ export default function InboundRejectionPage() {
     const handleDeleteFiltered = async () => {
         await bulkDeleteIds(inboundRejectionsApi.bulkDelete, manualFilteredRows.map(row => row.id));
         setSelectedKeys([]);
-        fetchAll();
+        fetchAll(true);
     };
 
     return (
