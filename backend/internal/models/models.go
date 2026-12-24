@@ -141,6 +141,36 @@ type Vas struct {
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
+const (
+	VasJobStatusWaiting    = "WAITING"
+	VasJobStatusInProgress = "IN PROGRESS"
+	VasJobStatusCompleted  = "COMPLETED"
+)
+
+// VasJob stores a persistent VAS work card and its lifecycle timestamps.
+type VasJob struct {
+	ID               uint       `gorm:"primaryKey" json:"id"`
+	JobID            *string    `gorm:"uniqueIndex" json:"job_id"`
+	VasType          string     `gorm:"not null" json:"vas_type"`
+	Brand            string     `gorm:"index;not null" json:"brand"`
+	SkuCode          string     `gorm:"column:sku_code;index;not null" json:"sku_code"`
+	ProductName      string     `gorm:"not null" json:"product_name"`
+	OriginalBarcode  string     `gorm:"not null" json:"original_barcode"`
+	NewBarcode       string     `json:"new_barcode"`
+	TargetQuantity   int        `gorm:"not null" json:"target_quantity"`
+	ActualQuantity   int        `gorm:"not null;default:0" json:"actual_quantity"`
+	AssignedOperator string     `gorm:"index;not null" json:"assigned_operator"`
+	Remarks          string     `gorm:"type:text" json:"remarks"`
+	Status           string     `gorm:"index;not null;default:WAITING" json:"status"`
+	StartedAt        *time.Time `json:"started_at"`
+	CompletedAt      *time.Time `json:"completed_at"`
+	DurationSeconds  int64      `gorm:"not null;default:0" json:"duration_seconds"`
+	CreatedBy        string     `json:"created_by"`
+	UpdatedBy        string     `json:"updated_by"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
 // Dcc represents Daily Cycle Count data
 type Dcc struct {
 	ID                uint           `gorm:"primaryKey" json:"id"`

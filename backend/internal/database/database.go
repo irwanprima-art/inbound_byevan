@@ -67,6 +67,7 @@ func AutoMigrate() {
 		&models.Arrival{},
 		&models.Transaction{},
 		&models.Vas{},
+		&models.VasJob{},
 		&models.Dcc{},
 		&models.Damage{},
 		&models.Soh{},

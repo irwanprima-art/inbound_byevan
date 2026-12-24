@@ -1,0 +1,223 @@
+package handlers
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"warehouse-report-monitoring/internal/database"
+	"warehouse-report-monitoring/internal/models"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+var validVasJobTypes = map[string]bool{
+	"Barcode":    true,
+	"Hardbundle": true,
+	"Bundling":   true,
+	"Repacking":  true,
+	"Sticker":    true,
+	"Polybag":    true,
+	"Other":      true,
+}
+
+type createVasJobRequest struct {
+	VasType          string `json:"vas_type" binding:"required"`
+	Brand            string `json:"brand" binding:"required"`
+	SkuCode          string `json:"sku_code" binding:"required"`
+	ProductName      string `json:"product_name" binding:"required"`
+	OriginalBarcode  string `json:"original_barcode" binding:"required"`
+	NewBarcode       string `json:"new_barcode"`
+	TargetQuantity   int    `json:"target_quantity" binding:"required,min=1"`
+	AssignedOperator string `json:"assigned_operator" binding:"required"`
+	Remarks          string `json:"remarks"`
+}
+
+type endVasJobRequest struct {
+	ActualQuantity *int `json:"actual_quantity" binding:"required,min=0"`
+}
+
+func ListVasJobs(c *gin.Context) {
+	var jobs []models.VasJob
+	if err := database.DB.Order("id DESC").Find(&jobs).Error; err != nil {
+		log.Printf("[VAS Jobs] failed to list jobs: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat VAS Job Card"})
+		return
+	}
+	c.JSON(http.StatusOK, jobs)
+}
+
+func CreateVasJob(c *gin.Context) {
+	var req createVasJobRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data VAS Job Card tidak valid"})
+		return
+	}
+	req.VasType = strings.TrimSpace(req.VasType)
+	if !validVasJobTypes[req.VasType] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "VAS Type tidak valid"})
+		return
+	}
+	req.Brand = strings.TrimSpace(req.Brand)
+	req.SkuCode = strings.TrimSpace(req.SkuCode)
+	req.ProductName = strings.TrimSpace(req.ProductName)
+	req.OriginalBarcode = strings.TrimSpace(req.OriginalBarcode)
+	req.AssignedOperator = strings.TrimSpace(req.AssignedOperator)
+	if req.Brand == "" || req.SkuCode == "" || req.ProductName == "" ||
+		req.OriginalBarcode == "" || req.AssignedOperator == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Brand, SKU, Product Name, Original Barcode, dan Operator wajib diisi"})
+		return
+	}
+
+	createdBy, _ := c.Get("username")
+	job := models.VasJob{
+		VasType:          req.VasType,
+		Brand:            strings.TrimSpace(req.Brand),
+		SkuCode:          strings.TrimSpace(req.SkuCode),
+		ProductName:      strings.TrimSpace(req.ProductName),
+		OriginalBarcode:  strings.TrimSpace(req.OriginalBarcode),
+		NewBarcode:       strings.TrimSpace(req.NewBarcode),
+		TargetQuantity:   req.TargetQuantity,
+		AssignedOperator: strings.TrimSpace(req.AssignedOperator),
+		Remarks:          strings.TrimSpace(req.Remarks),
+		Status:           models.VasJobStatusWaiting,
+		CreatedBy:        fmt.Sprint(createdBy),
+		UpdatedBy:        fmt.Sprint(createdBy),
+	}
+
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&job).Error; err != nil {
+			return err
+		}
+		jobID := fmt.Sprintf("VAS-%06d", job.ID)
+		job.JobID = &jobID
+		return tx.Model(&job).Update("job_id", jobID).Error
+	})
+	if err != nil {
+		log.Printf("[VAS Jobs] failed to create job: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat VAS Job Card"})
+		return
+	}
+	c.JSON(http.StatusCreated, job)
+}
+
+func StartVasJob(c *gin.Context) {
+	id, ok := parseVasJobID(c)
+	if !ok {
+		return
+	}
+
+	username, _ := c.Get("username")
+	startedAt := time.Now()
+	result := database.DB.Model(&models.VasJob{}).
+		Where("id = ? AND status = ?", id, models.VasJobStatusWaiting).
+		Updates(map[string]interface{}{
+			"status":     models.VasJobStatusInProgress,
+			"started_at": startedAt,
+			"updated_by": fmt.Sprint(username),
+		})
+	if result.Error != nil {
+		log.Printf("[VAS Jobs] failed to start job %d: %v", id, result.Error)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai pekerjaan"})
+		return
+	}
+	if result.RowsAffected == 0 {
+		writeVasJobStateError(c, id)
+		return
+	}
+
+	var job models.VasJob
+	if err := database.DB.First(&job, id).Error; err != nil {
+		log.Printf("[VAS Jobs] failed to read started job %d: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat pekerjaan"})
+		return
+	}
+	c.JSON(http.StatusOK, job)
+}
+
+func EndVasJob(c *gin.Context) {
+	id, ok := parseVasJobID(c)
+	if !ok {
+		return
+	}
+	var req endVasJobRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Actual Quantity wajib diisi dan tidak boleh negatif"})
+		return
+	}
+
+	var job models.VasJob
+	if err := database.DB.First(&job, id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "VAS Job Card tidak ditemukan"})
+			return
+		}
+		log.Printf("[VAS Jobs] failed to read job %d before ending: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat pekerjaan"})
+		return
+	}
+	if job.Status != models.VasJobStatusInProgress || job.StartedAt == nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "Hanya pekerjaan IN PROGRESS yang dapat diakhiri"})
+		return
+	}
+
+	completedAt := time.Now()
+	durationSeconds := int64(completedAt.Sub(*job.StartedAt).Seconds())
+	if durationSeconds < 0 {
+		durationSeconds = 0
+	}
+	username, _ := c.Get("username")
+	result := database.DB.Model(&models.VasJob{}).
+		Where("id = ? AND status = ?", id, models.VasJobStatusInProgress).
+		Updates(map[string]interface{}{
+			"status":           models.VasJobStatusCompleted,
+			"actual_quantity":  *req.ActualQuantity,
+			"completed_at":     completedAt,
+			"duration_seconds": durationSeconds,
+			"updated_by":       fmt.Sprint(username),
+		})
+	if result.Error != nil {
+		log.Printf("[VAS Jobs] failed to complete job %d: %v", id, result.Error)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengakhiri pekerjaan"})
+		return
+	}
+	if result.RowsAffected == 0 {
+		writeVasJobStateError(c, id)
+		return
+	}
+
+	if err := database.DB.First(&job, id).Error; err != nil {
+		log.Printf("[VAS Jobs] failed to read completed job %d: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat hasil pekerjaan"})
+		return
+	}
+	c.JSON(http.StatusOK, job)
+}
+
+func parseVasJobID(c *gin.Context) (uint, bool) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ID VAS Job Card tidak valid"})
+		return 0, false
+	}
+	return uint(id), true
+}
+
+func writeVasJobStateError(c *gin.Context, id uint) {
+	var job models.VasJob
+	err := database.DB.First(&job, id).Error
+	if err == gorm.ErrRecordNotFound {
+		c.JSON(http.StatusNotFound, gin.H{"error": "VAS Job Card tidak ditemukan"})
+		return
+	}
+	if err != nil {
+		log.Printf("[VAS Jobs] failed to check state for job %d: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa status pekerjaan"})
+		return
+	}
+	c.JSON(http.StatusConflict, gin.H{"error": "Status pekerjaan sudah berubah"})
+}

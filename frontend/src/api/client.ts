@@ -86,6 +86,45 @@ export const workflowsApi = createResourceApi('workflows');
 export const inventoryProjectsApi = createResourceApi('inventory-projects');
 export const inventoryTransferOrdersApi = createResourceApi('inventory-transfer-orders');
 export const heatmapOverridesApi = createResourceApi('heatmap-overrides');
+export interface VasJob {
+    id: number;
+    job_id: string;
+    vas_type: string;
+    brand: string;
+    sku_code: string;
+    product_name: string;
+    original_barcode: string;
+    new_barcode: string;
+    target_quantity: number;
+    actual_quantity: number;
+    assigned_operator: string;
+    remarks: string;
+    status: 'WAITING' | 'IN PROGRESS' | 'COMPLETED';
+    started_at: string | null;
+    completed_at: string | null;
+    duration_seconds: number;
+    created_by: string;
+    created_at: string;
+}
+
+export const vasJobsApi = {
+    list: () => api.get<VasJob[]>('/vas-jobs'),
+    create: (data: {
+        vas_type: string;
+        brand: string;
+        sku_code: string;
+        product_name: string;
+        original_barcode: string;
+        new_barcode?: string;
+        target_quantity: number;
+        assigned_operator: string;
+        remarks?: string;
+    }) => api.post<VasJob>('/vas-jobs', data),
+    start: (id: number) => api.post<VasJob>(`/vas-jobs/${id}/start`),
+    end: (id: number, actual_quantity: number) =>
+        api.post<VasJob>(`/vas-jobs/${id}/end`, { actual_quantity }),
+};
+
 export interface LpnLabel {
     id: number;
     lpn: string;

@@ -85,6 +85,10 @@ func main() {
 	protected.Use(middleware.AuthRequired())
 	protected.GET("/auth/me", handlers.GetCurrentUser)
 	protected.POST("/tools/lpn-labels/generate", handlers.GenerateLpnLabels)
+	protected.GET("/vas-jobs", handlers.ListVasJobs)
+	protected.POST("/vas-jobs", handlers.CreateVasJob)
+	protected.POST("/vas-jobs/:id/start", handlers.StartVasJob)
+	protected.POST("/vas-jobs/:id/end", handlers.EndVasJob)
 
 	// User management routes
 	protected.GET("/users", handlers.ListUsers)
