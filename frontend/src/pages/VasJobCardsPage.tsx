@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber,
-    Modal, Progress, Row, Segmented, Select, Space, Spin, Tag, Typography, message,
+    DatePicker, Modal, Progress, Row, Segmented, Select, Space, Spin, Tag, Typography, message,
 } from 'antd';
 import {
     ClockCircleOutlined, EditOutlined, EyeOutlined, PlayCircleOutlined, PlusOutlined,
     StopOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { isAxiosError } from 'axios';
 import { employeesApi, vasJobsApi, type Employee, type VasJob, type VasJobInput } from '../api/client';
 import { usePageActive } from '../contexts/ActivePageContext';
@@ -31,6 +31,11 @@ const FILTER_OPTIONS = [
 ];
 
 type JobFilter = 'ALL' | VasJob['status'];
+interface VasJobFormValues extends Omit<VasJobInput, 'started_at' | 'completed_at'> {
+    started_at?: Dayjs | null;
+    completed_at?: Dayjs | null;
+}
+
 function formatDuration(totalSeconds: number) {
     const seconds = Math.max(0, Math.floor(totalSeconds));
     const hours = Math.floor(seconds / 3600);
@@ -74,7 +79,7 @@ export default function VasJobCardsPage() {
     const [newJobOpen, setNewJobOpen] = useState(false);
     const [editingJob, setEditingJob] = useState<VasJob | null>(null);
     const [viewJob, setViewJob] = useState<VasJob | null>(null);
-    const [form] = Form.useForm<VasJobInput>();
+    const [form] = Form.useForm<VasJobFormValues>();
     const isSupervisor = user?.role === 'supervisor';
 
     const loadJobs = useCallback(async () => {
@@ -151,18 +156,32 @@ export default function VasJobCardsPage() {
     };
 
     const handleSave = async () => {
-        let values: VasJobInput;
+        let values: VasJobFormValues;
         try {
             values = await form.validateFields();
         } catch {
             return;
         }
 
+        const { started_at, completed_at, ...jobFields } = values;
+        let payload: VasJobInput = jobFields;
+        if (editingJob?.status === 'COMPLETED') {
+            if (!started_at || !completed_at) {
+                message.error('Tanggal dan waktu mulai serta selesai wajib diisi');
+                return;
+            }
+            payload = {
+                ...jobFields,
+                started_at: started_at.toISOString(),
+                completed_at: completed_at.toISOString(),
+            };
+        }
+
         setSaving(true);
         try {
             const response = editingJob
-                ? await vasJobsApi.update(editingJob.id, values)
-                : await vasJobsApi.create(values);
+                ? await vasJobsApi.update(editingJob.id, payload)
+                : await vasJobsApi.create(payload);
             if (editingJob) {
                 setJobs(previous => previous.map(job => job.id === response.data.id ? response.data : job));
                 message.success(`${response.data.job_id} berhasil diperbarui`);
@@ -238,6 +257,8 @@ export default function VasJobCardsPage() {
             target_quantity: job.target_quantity,
             assigned_operator: job.assigned_operator,
             remarks: job.remarks,
+            started_at: job.started_at ? dayjs(job.started_at) : null,
+            completed_at: job.completed_at ? dayjs(job.completed_at) : null,
         });
         setNewJobOpen(true);
     };
@@ -446,7 +467,7 @@ export default function VasJobCardsPage() {
                 confirmLoading={saving}
                 destroyOnHidden
             >
-                <Form<VasJobInput>
+                <Form<VasJobFormValues>
                     form={form}
                     layout="vertical"
                     initialValues={{ vas_type: 'Barcode', item_type: 'Barang Jual', target_quantity: 1 }}
@@ -478,6 +499,44 @@ export default function VasJobCardsPage() {
                     <Form.Item name="remarks" label="Remarks">
                         <TextArea rows={3} />
                     </Form.Item>
+                    {editingJob?.status === 'COMPLETED' && (
+                        <>
+                            <Form.Item
+                                name="started_at"
+                                label="Started At"
+                                rules={[{ required: true, message: 'Tanggal dan waktu mulai wajib diisi' }]}
+                            >
+                                <DatePicker
+                                    showTime
+                                    format="DD/MM/YYYY HH:mm:ss"
+                                    style={{ width: '100%' }}
+                                />
+                            </Form.Item>
+                            <Form.Item
+                                name="completed_at"
+                                label="Completed At"
+                                dependencies={['started_at']}
+                                rules={[
+                                    { required: true, message: 'Tanggal dan waktu selesai wajib diisi' },
+                                    {
+                                        validator: (_, value: Dayjs | null) => {
+                                            const startedAt = form.getFieldValue('started_at');
+                                            if (!value || !startedAt || !value.isBefore(startedAt)) {
+                                                return Promise.resolve();
+                                            }
+                                            return Promise.reject(new Error('Waktu selesai tidak boleh sebelum waktu mulai'));
+                                        },
+                                    },
+                                ]}
+                            >
+                                <DatePicker
+                                    showTime
+                                    format="DD/MM/YYYY HH:mm:ss"
+                                    style={{ width: '100%' }}
+                                />
+                            </Form.Item>
+                        </>
+                    )}
                 </Form>
             </Modal>
 

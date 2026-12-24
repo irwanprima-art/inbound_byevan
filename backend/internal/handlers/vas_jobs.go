@@ -44,13 +44,15 @@ type createVasJobRequest struct {
 }
 
 type updateVasJobRequest struct {
-	VasType          string `json:"vas_type" binding:"required"`
-	ItemType         string `json:"item_type" binding:"required"`
-	Brand            string `json:"brand" binding:"required"`
-	SkuCode          string `json:"sku_code" binding:"required"`
-	TargetQuantity   int    `json:"target_quantity" binding:"required,min=1"`
-	AssignedOperator string `json:"assigned_operator" binding:"required"`
-	Remarks          string `json:"remarks"`
+	VasType          string     `json:"vas_type" binding:"required"`
+	ItemType         string     `json:"item_type" binding:"required"`
+	Brand            string     `json:"brand" binding:"required"`
+	SkuCode          string     `json:"sku_code" binding:"required"`
+	TargetQuantity   int        `json:"target_quantity" binding:"required,min=1"`
+	AssignedOperator string     `json:"assigned_operator" binding:"required"`
+	Remarks          string     `json:"remarks"`
+	StartedAt        *time.Time `json:"started_at"`
+	CompletedAt      *time.Time `json:"completed_at"`
 }
 
 type endVasJobRequest struct {
@@ -156,29 +158,24 @@ func UpdateVasJob(c *gin.Context) {
 	}
 
 	role := c.GetString("role")
-	if role != "supervisor" {
-		var job models.VasJob
-		if err := database.DB.First(&job, id).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				c.JSON(http.StatusNotFound, gin.H{"error": "VAS Job Card tidak ditemukan"})
-				return
-			}
-			log.Printf("[VAS Jobs] failed to read job %d before update: %v", id, err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat pekerjaan"})
+	var existingJob models.VasJob
+	if err := database.DB.First(&existingJob, id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "VAS Job Card tidak ditemukan"})
 			return
 		}
-		if job.Status != models.VasJobStatusWaiting {
+		log.Printf("[VAS Jobs] failed to read job %d before update: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat pekerjaan"})
+		return
+	}
+	if role != "supervisor" {
+		if existingJob.Status != models.VasJobStatusWaiting {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Hanya supervisor yang dapat mengedit job selain WAITING"})
 			return
 		}
 	}
 
-	username := c.GetString("username")
-	query := database.DB.Model(&models.VasJob{}).Where("id = ?", id)
-	if role != "supervisor" {
-		query = query.Where("status = ?", models.VasJobStatusWaiting)
-	}
-	result := query.Updates(map[string]interface{}{
+	updates := map[string]interface{}{
 		"vas_type":          req.VasType,
 		"item_type":         req.ItemType,
 		"brand":             req.Brand,
@@ -186,8 +183,28 @@ func UpdateVasJob(c *gin.Context) {
 		"target_quantity":   req.TargetQuantity,
 		"assigned_operator": req.AssignedOperator,
 		"remarks":           strings.TrimSpace(req.Remarks),
-		"updated_by":        username,
-	})
+		"updated_by":        c.GetString("username"),
+	}
+	if existingJob.Status == models.VasJobStatusCompleted {
+		if role != "supervisor" || req.StartedAt == nil || req.CompletedAt == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Supervisor wajib mengisi tanggal dan waktu mulai serta selesai"})
+			return
+		}
+		if req.CompletedAt.Before(*req.StartedAt) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Waktu selesai tidak boleh sebelum waktu mulai"})
+			return
+		}
+		updates["started_at"] = req.StartedAt
+		updates["completed_at"] = req.CompletedAt
+		updates["duration_seconds"] = int64(req.CompletedAt.Sub(*req.StartedAt).Seconds())
+	} else if req.StartedAt != nil || req.CompletedAt != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal dan waktu hanya dapat diubah pada job COMPLETED"})
+		return
+	}
+
+	result := database.DB.Model(&models.VasJob{}).
+		Where("id = ? AND status = ?", id, existingJob.Status).
+		Updates(updates)
 	if result.Error != nil {
 		log.Printf("[VAS Jobs] failed to update job %d: %v", id, result.Error)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengedit VAS Job Card"})

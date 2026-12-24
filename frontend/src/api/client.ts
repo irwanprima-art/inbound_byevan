@@ -126,6 +126,8 @@ export interface VasJobInput {
     target_quantity: number;
     assigned_operator: string;
     remarks?: string;
+    started_at?: string;
+    completed_at?: string;
 }
 
 export const vasJobsApi = {

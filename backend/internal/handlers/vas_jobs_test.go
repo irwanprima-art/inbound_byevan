@@ -186,14 +186,40 @@ func TestVasJobUpdateRoleRestrictionsAndLifecycleFields(t *testing.T) {
 	if deniedCompletedUpdate.Code != http.StatusForbidden {
 		t.Fatalf("expected non-supervisor edit to be forbidden for completed job, got %d", deniedCompletedUpdate.Code)
 	}
-	completedUpdate := callVasJobHandlerAsRole(http.MethodPut, "/vas-jobs/1", updateBody, UpdateVasJob, "supervisor")
+	completedUpdateBody := `{
+		"vas_type":"Bundling",
+		"item_type":"Gimmick",
+		"brand":"Updated Brand",
+		"sku_code":"SKU-UPDATED",
+		"target_quantity":20,
+		"assigned_operator":"Operator Six",
+		"remarks":"Updated note",
+		"started_at":"2026-12-24T05:30:00Z",
+		"completed_at":"2026-12-24T06:45:15Z"
+	}`
+	invalidCompletedUpdateBody := strings.Replace(completedUpdateBody,
+		`"started_at":"2026-12-24T05:30:00Z"`,
+		`"started_at":"2026-12-24T06:45:15Z"`, 1)
+	invalidCompletedUpdateBody = strings.Replace(invalidCompletedUpdateBody,
+		`"completed_at":"2026-12-24T06:45:15Z"`,
+		`"completed_at":"2026-12-24T05:30:00Z"`, 1)
+	invalidCompletedUpdate := callVasJobHandlerAsRole(http.MethodPut, "/vas-jobs/1", invalidCompletedUpdateBody, UpdateVasJob, "supervisor")
+	if invalidCompletedUpdate.Code != http.StatusBadRequest {
+		t.Fatalf("expected end before start rejection, got %d", invalidCompletedUpdate.Code)
+	}
+	completedUpdate := callVasJobHandlerAsRole(http.MethodPut, "/vas-jobs/1", completedUpdateBody, UpdateVasJob, "supervisor")
 	if completedUpdate.Code != http.StatusOK {
 		t.Fatalf("expected supervisor to edit completed job, got %d: %s", completedUpdate.Code, completedUpdate.Body.String())
 	}
 	if err := json.Unmarshal(completedUpdate.Body.Bytes(), &job); err != nil {
 		t.Fatalf("decode edited completed job: %v", err)
 	}
-	if job.Status != models.VasJobStatusCompleted || job.CompletedAt == nil || job.ActualQuantity != 8 {
+	expectedStartedAt := time.Date(2026, 12, 24, 5, 30, 0, 0, time.UTC)
+	expectedCompletedAt := time.Date(2026, 12, 24, 6, 45, 15, 0, time.UTC)
+	if job.Status != models.VasJobStatusCompleted ||
+		job.StartedAt == nil || !job.StartedAt.Equal(expectedStartedAt) ||
+		job.CompletedAt == nil || !job.CompletedAt.Equal(expectedCompletedAt) ||
+		job.DurationSeconds != 4515 || job.ActualQuantity != 8 {
 		t.Fatalf("completed job update changed lifecycle fields: %#v", job)
 	}
 }
