@@ -45,6 +45,7 @@ import WorkflowPage from '../pages/WorkflowPage';
 import InventoryProjectPage from '../pages/InventoryProjectPage';
 import InventoryTransferOrderPage from '../pages/InventoryTransferOrderPage';
 import QuarantineLabelPage from '../pages/QuarantineLabelPage';
+import LpnToolsPage from '../pages/LpnToolsPage';
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -88,6 +89,7 @@ const NAV_ITEMS: NavItem[] = [
     { key: '/inventory-project', icon: <ProjectOutlined />, label: 'Inventory Project', group: 'inventory' },
     { key: '/inventory-transfer-order', icon: <SwapOutlined />, label: 'Transfer Order', group: 'inventory' },
     { key: '/quarantine-label', icon: <PrinterOutlined />, label: 'Quarantine Label', group: 'inventory' },
+    { key: '/tools/lpn-labels', icon: <PrinterOutlined />, label: 'LPN Label', group: 'tools' },
     { key: '/attendance', icon: <ClockCircleOutlined />, label: 'Attendance', group: 'manpower' },
     { key: '/employees', icon: <IdcardOutlined />, label: 'Employees', group: 'manpower' },
     { key: '/productivity', icon: <LineChartOutlined />, label: 'Productivity', group: 'manpower' },
@@ -129,6 +131,7 @@ const PAGE_ID_MAP: Record<string, string> = {
     '/inventory-project': 'inventory-project',
     '/inventory-transfer-order': 'inventory-transfer-order',
     '/quarantine-label': 'quarantine-label',
+    '/tools/lpn-labels': 'lpn-tools',
 };
 
 // Map route key → component
@@ -164,6 +167,7 @@ const PAGE_COMPONENTS: Record<string, React.ReactNode> = {
     '/inventory-project': <InventoryProjectPage />,
     '/inventory-transfer-order': <InventoryTransferOrderPage />,
     '/quarantine-label': <QuarantineLabelPage />,
+    '/tools/lpn-labels': <LpnToolsPage />,
     '/settings': <SettingsPage />,
 };
 
@@ -197,6 +201,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
     '/inventory-project': <ProjectOutlined />,
     '/inventory-transfer-order': <SwapOutlined />,
     '/quarantine-label': <PrinterOutlined />,
+    '/tools/lpn-labels': <PrinterOutlined />,
     '/workflow': <NodeIndexOutlined />,
 };
 
@@ -271,6 +276,7 @@ export default function AppLayout() {
         inventory: 'INVENTORY',
         manpower: 'MANPOWER',
         workflow: 'WORKFLOW',
+        tools: 'TOOLS',
     };
 
     const groupIcons: Record<string, React.ReactNode> = {
@@ -279,6 +285,7 @@ export default function AppLayout() {
         inventory: <DatabaseOutlined />,
         manpower: <TeamOutlined />,
         workflow: <NodeIndexOutlined />,
+        tools: <ToolOutlined />,
     };
 
     const menuItems = Object.entries(groups).map(([group, items]) => {

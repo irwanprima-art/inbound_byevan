@@ -84,6 +84,7 @@ func main() {
 	protected := api.Group("")
 	protected.Use(middleware.AuthRequired())
 	protected.GET("/auth/me", handlers.GetCurrentUser)
+	protected.POST("/tools/lpn-labels/generate", handlers.GenerateLpnLabels)
 
 	// User management routes
 	protected.GET("/users", handlers.ListUsers)

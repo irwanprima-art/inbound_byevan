@@ -501,6 +501,15 @@ type InventoryTransferOrder struct {
 	DeletedAt       gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
+// LpnLabel reserves a generated LPN code so it cannot be issued again.
+type LpnLabel struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Code      *string   `gorm:"uniqueIndex" json:"lpn"`
+	Type      string    `gorm:"index;not null" json:"type"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // HeatmapOverride represents a manual location override in the storage heatmap
 type HeatmapOverride struct {
 	ID        uint           `gorm:"primaryKey" json:"id"`

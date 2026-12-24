@@ -86,6 +86,16 @@ export const workflowsApi = createResourceApi('workflows');
 export const inventoryProjectsApi = createResourceApi('inventory-projects');
 export const inventoryTransferOrdersApi = createResourceApi('inventory-transfer-orders');
 export const heatmapOverridesApi = createResourceApi('heatmap-overrides');
+export interface LpnLabel {
+    id: number;
+    lpn: string;
+    type: string;
+}
+
+export const lpnLabelsApi = {
+    generate: (type: 'inspect' | 'putaway' | 'transfer', quantity: number) =>
+        api.post<{ labels: LpnLabel[] }>('/tools/lpn-labels/generate', { type, quantity }),
+};
 
 // Unboxing API (custom endpoints for video upload)
 export const unboxingApi = {
