@@ -16,6 +16,7 @@ const { Title, Text } = Typography;
 const { TextArea } = Input;
 
 const VAS_TYPES = ['Barcode', 'Hardbundle', 'Bundling', 'Repacking', 'Sticker', 'Polybag', 'Other'];
+const ITEM_TYPES: VasJob['item_type'][] = ['Barang Jual', 'Gimmick'];
 const STATUS_COLORS: Record<VasJob['status'], string> = {
     WAITING: 'orange',
     'IN PROGRESS': 'blue',
@@ -29,7 +30,15 @@ const FILTER_OPTIONS = [
 ];
 
 type JobFilter = 'ALL' | VasJob['status'];
-type JobFormValues = Omit<VasJob, 'id' | 'job_id' | 'actual_quantity' | 'status' | 'started_at' | 'completed_at' | 'duration_seconds' | 'created_by' | 'created_at'>;
+interface JobFormValues {
+    vas_type: string;
+    item_type: VasJob['item_type'];
+    brand: string;
+    sku_code: string;
+    target_quantity: number;
+    assigned_operator: string;
+    remarks?: string;
+}
 
 function formatDuration(totalSeconds: number) {
     const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -263,9 +272,10 @@ export default function VasJobCardsPage() {
                                 >
                                     <Row gutter={[12, 12]}>
                                         <Col span={12}><Detail label="Brand" value={job.brand} /></Col>
+                                        <Col span={12}><Detail label="Item Type" value={job.item_type} /></Col>
                                         <Col span={12}><Detail label="SKU Code" value={job.sku_code} /></Col>
-                                        <Col span={24}><Detail label="Product Name" value={job.product_name} /></Col>
-                                        <Col span={12}><Detail label="Original Barcode" value={job.original_barcode} /></Col>
+                                        {job.product_name && <Col span={24}><Detail label="Product Name" value={job.product_name} /></Col>}
+                                        {job.original_barcode && <Col span={12}><Detail label="Original Barcode" value={job.original_barcode} /></Col>}
                                         {job.new_barcode && <Col span={12}><Detail label="New Barcode" value={job.new_barcode} /></Col>}
                                         <Col span={12}><Detail label="Operator" value={job.assigned_operator} /></Col>
                                         <Col span={12}><Detail label="Target Quantity" value={job.target_quantity} /></Col>
@@ -368,24 +378,18 @@ export default function VasJobCardsPage() {
                 <Form<JobFormValues>
                     form={form}
                     layout="vertical"
-                    initialValues={{ vas_type: 'Barcode', target_quantity: 1 }}
+                    initialValues={{ vas_type: 'Barcode', item_type: 'Barang Jual', target_quantity: 1 }}
                 >
                     <Form.Item name="vas_type" label="VAS Type" rules={[{ required: true }]}>
                         <Select options={VAS_TYPES.map(value => ({ value, label: value }))} />
+                    </Form.Item>
+                    <Form.Item name="item_type" label="Item Type" rules={[{ required: true }]}>
+                        <Select options={ITEM_TYPES.map(value => ({ value, label: value }))} />
                     </Form.Item>
                     <Form.Item name="brand" label="Brand" rules={[{ required: true, whitespace: true }]}>
                         <Input />
                     </Form.Item>
                     <Form.Item name="sku_code" label="SKU Code" rules={[{ required: true, whitespace: true }]}>
-                        <Input />
-                    </Form.Item>
-                    <Form.Item name="product_name" label="Product Name" rules={[{ required: true, whitespace: true }]}>
-                        <Input />
-                    </Form.Item>
-                    <Form.Item name="original_barcode" label="Original Barcode" rules={[{ required: true, whitespace: true }]}>
-                        <Input />
-                    </Form.Item>
-                    <Form.Item name="new_barcode" label="New Barcode">
                         <Input />
                     </Form.Item>
                     <Form.Item name="target_quantity" label="Target Quantity" rules={[{ required: true, type: 'number', min: 1 }]}>
@@ -409,6 +413,7 @@ export default function VasJobCardsPage() {
                 {viewJob && (
                     <Descriptions column={1} bordered size="small">
                         <Descriptions.Item label="VAS Type">{viewJob.vas_type}</Descriptions.Item>
+                        <Descriptions.Item label="Item Type">{viewJob.item_type || '-'}</Descriptions.Item>
                         <Descriptions.Item label="Brand">{viewJob.brand}</Descriptions.Item>
                         <Descriptions.Item label="SKU Code">{viewJob.sku_code}</Descriptions.Item>
                         <Descriptions.Item label="Product Name">{viewJob.product_name}</Descriptions.Item>

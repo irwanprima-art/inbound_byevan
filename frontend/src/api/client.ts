@@ -90,6 +90,7 @@ export interface VasJob {
     id: number;
     job_id: string;
     vas_type: string;
+    item_type: 'Barang Jual' | 'Gimmick';
     brand: string;
     sku_code: string;
     product_name: string;
@@ -111,10 +112,11 @@ export const vasJobsApi = {
     list: () => api.get<VasJob[]>('/vas-jobs'),
     create: (data: {
         vas_type: string;
+        item_type: VasJob['item_type'];
         brand: string;
         sku_code: string;
-        product_name: string;
-        original_barcode: string;
+        product_name?: string;
+        original_barcode?: string;
         new_barcode?: string;
         target_quantity: number;
         assigned_operator: string;

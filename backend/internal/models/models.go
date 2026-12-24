@@ -152,6 +152,7 @@ type VasJob struct {
 	ID               uint       `gorm:"primaryKey" json:"id"`
 	JobID            *string    `gorm:"uniqueIndex" json:"job_id"`
 	VasType          string     `gorm:"not null" json:"vas_type"`
+	ItemType         string     `gorm:"not null;default:''" json:"item_type"`
 	Brand            string     `gorm:"index;not null" json:"brand"`
 	SkuCode          string     `gorm:"column:sku_code;index;not null" json:"sku_code"`
 	ProductName      string     `gorm:"not null" json:"product_name"`

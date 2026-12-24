@@ -47,6 +47,7 @@ import InventoryTransferOrderPage from '../pages/InventoryTransferOrderPage';
 import QuarantineLabelPage from '../pages/QuarantineLabelPage';
 import LpnToolsPage from '../pages/LpnToolsPage';
 import VasJobCardsPage from '../pages/VasJobCardsPage';
+import VasDashboardPage from '../pages/VasDashboardPage';
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -77,6 +78,7 @@ const NAV_ITEMS: NavItem[] = [
     { key: '/unloading', icon: <CarOutlined />, label: 'Inbound Unloading', group: 'inbound' },
     { key: '/vas', icon: <ToolOutlined />, label: 'VAS', group: 'inbound' },
     { key: '/vas-jobs', icon: <ToolOutlined />, label: 'VAS Job Card', group: 'vas_job_cards' },
+    { key: '/vas-dashboard', icon: <DashboardOutlined />, label: 'VAS Dashboard', group: 'vas_job_cards' },
     { key: '/berita-acara', icon: <FileTextOutlined />, label: 'Berita Acara', group: 'inbound' },
     { key: '/inbound-rejection', icon: <WarningOutlined />, label: 'Tolakan Inbound', group: 'inbound' },
     { key: '/inbound-case', icon: <AuditOutlined />, label: 'Case Inbound', group: 'inbound' },
@@ -113,6 +115,7 @@ const PAGE_ID_MAP: Record<string, string> = {
     '/unloading': 'inbound-unloading',
     '/vas': 'vas',
     '/vas-jobs': 'vas-job-cards',
+    '/vas-dashboard': 'vas-dashboard',
     '/dcc': 'daily-cycle-count',
     '/stock-opname': 'stock-opname',
     '/damages': 'project-damage',
@@ -150,6 +153,7 @@ const PAGE_COMPONENTS: Record<string, React.ReactNode> = {
     '/unloading': <UnloadingPage />,
     '/vas': <VasPage />,
     '/vas-jobs': <VasJobCardsPage />,
+    '/vas-dashboard': <VasDashboardPage />,
     '/dcc': <DccPage />,
     '/stock-opname': <StockOpnamePage />,
     '/damages': <DamagePage />,
@@ -188,6 +192,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
     '/unloading': <CarOutlined />,
     '/vas': <ToolOutlined />,
     '/vas-jobs': <ToolOutlined />,
+    '/vas-dashboard': <DashboardOutlined />,
     '/dcc': <CheckCircleOutlined />,
     '/stock-opname': <AuditOutlined />,
     '/damages': <WarningOutlined />,

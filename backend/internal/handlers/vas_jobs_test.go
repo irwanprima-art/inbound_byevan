@@ -22,6 +22,7 @@ func TestVasJobLifecyclePersistsTimestampsQuantityAndDuration(t *testing.T) {
 
 	createResponse := callVasJobHandler(http.MethodPost, "/vas-jobs", `{
 		"vas_type":"Barcode",
+		"item_type":"Gimmick",
 		"brand":"Example Brand",
 		"sku_code":"SKU-001",
 		"product_name":"Example Product",
@@ -44,6 +45,9 @@ func TestVasJobLifecyclePersistsTimestampsQuantityAndDuration(t *testing.T) {
 	}
 	if job.Status != models.VasJobStatusWaiting || job.ActualQuantity != 0 {
 		t.Fatalf("unexpected initial job state: status=%q actual=%d", job.Status, job.ActualQuantity)
+	}
+	if job.ItemType != "Gimmick" {
+		t.Fatalf("expected item type to persist as Gimmick, got %q", job.ItemType)
 	}
 
 	startResponse := callVasJobHandler(http.MethodPost, "/vas-jobs/1/start", "", StartVasJob)
@@ -88,10 +92,9 @@ func TestVasJobLifecycleRejectsInvalidTransitionsAndQuantities(t *testing.T) {
 	testVasJobsDB(t)
 	createResponse := callVasJobHandler(http.MethodPost, "/vas-jobs", `{
 		"vas_type":"Sticker",
+		"item_type":"Barang Jual",
 		"brand":"Example Brand",
 		"sku_code":"SKU-002",
-		"product_name":"Example Product",
-		"original_barcode":"123456789",
 		"target_quantity":10,
 		"assigned_operator":"Operator Two"
 	}`, CreateVasJob)
@@ -107,6 +110,21 @@ func TestVasJobLifecycleRejectsInvalidTransitionsAndQuantities(t *testing.T) {
 	badQuantityResponse := callVasJobHandler(http.MethodPost, "/vas-jobs/1/end", `{"actual_quantity":-1}`, EndVasJob)
 	if badQuantityResponse.Code != http.StatusBadRequest {
 		t.Fatalf("expected negative quantity rejection, got %d", badQuantityResponse.Code)
+	}
+}
+
+func TestVasJobRejectsInvalidItemType(t *testing.T) {
+	testVasJobsDB(t)
+	response := callVasJobHandler(http.MethodPost, "/vas-jobs", `{
+		"vas_type":"Sticker",
+		"item_type":"Gift",
+		"brand":"Example Brand",
+		"sku_code":"SKU-004",
+		"target_quantity":10,
+		"assigned_operator":"Operator Four"
+	}`, CreateVasJob)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid item type rejection, got %d: %s", response.Code, response.Body.String())
 	}
 }
 
@@ -149,6 +167,7 @@ func TestVasJobStartTimestampIsServerGenerated(t *testing.T) {
 	startedBefore := time.Now()
 	createResponse := callVasJobHandler(http.MethodPost, "/vas-jobs", `{
 		"vas_type":"Bundling",
+		"item_type":"Barang Jual",
 		"brand":"Example Brand",
 		"sku_code":"SKU-003",
 		"product_name":"Example Product",

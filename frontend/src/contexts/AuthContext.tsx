@@ -60,7 +60,7 @@ export const ROLE_ACCESS: Record<string, { pages: string[] | 'all' }> = {
     supervisor: { pages: 'all' },
     leader: { pages: 'all' },
     admin_inbound: {
-        pages: ['dashboard', 'inbound-arrival', 'inbound-transaction', 'inbound-unloading', 'vas', 'vas-job-cards', 'berita-acara', 'inbound-rejection', 'inbound-case', 'clock-inout', 'productivity', 'workflow', 'lpn-tools'],
+        pages: ['dashboard', 'inbound-arrival', 'inbound-transaction', 'inbound-unloading', 'vas', 'vas-job-cards', 'vas-dashboard', 'berita-acara', 'inbound-rejection', 'inbound-case', 'clock-inout', 'productivity', 'workflow', 'lpn-tools'],
     },
     admin_inventory: {
         pages: ['dashboard', 'daily-cycle-count', 'project-damage', 'stock-on-hand', 'qc-return', 'master-location', 'master-item', 'stock-opname', 'clock-inout', 'productivity', 'inventory-project', 'inventory-transfer-order', 'berita-acara-inventory', 'quarantine-label', 'lpn-tools'],

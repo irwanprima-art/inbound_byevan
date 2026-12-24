@@ -25,12 +25,18 @@ var validVasJobTypes = map[string]bool{
 	"Other":      true,
 }
 
+var validVasJobItemTypes = map[string]bool{
+	"Barang Jual": true,
+	"Gimmick":     true,
+}
+
 type createVasJobRequest struct {
 	VasType          string `json:"vas_type" binding:"required"`
+	ItemType         string `json:"item_type" binding:"required"`
 	Brand            string `json:"brand" binding:"required"`
 	SkuCode          string `json:"sku_code" binding:"required"`
-	ProductName      string `json:"product_name" binding:"required"`
-	OriginalBarcode  string `json:"original_barcode" binding:"required"`
+	ProductName      string `json:"product_name"`
+	OriginalBarcode  string `json:"original_barcode"`
 	NewBarcode       string `json:"new_barcode"`
 	TargetQuantity   int    `json:"target_quantity" binding:"required,min=1"`
 	AssignedOperator string `json:"assigned_operator" binding:"required"`
@@ -62,20 +68,25 @@ func CreateVasJob(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "VAS Type tidak valid"})
 		return
 	}
+	req.ItemType = strings.TrimSpace(req.ItemType)
+	if !validVasJobItemTypes[req.ItemType] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Item Type tidak valid"})
+		return
+	}
 	req.Brand = strings.TrimSpace(req.Brand)
 	req.SkuCode = strings.TrimSpace(req.SkuCode)
 	req.ProductName = strings.TrimSpace(req.ProductName)
 	req.OriginalBarcode = strings.TrimSpace(req.OriginalBarcode)
 	req.AssignedOperator = strings.TrimSpace(req.AssignedOperator)
-	if req.Brand == "" || req.SkuCode == "" || req.ProductName == "" ||
-		req.OriginalBarcode == "" || req.AssignedOperator == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Brand, SKU, Product Name, Original Barcode, dan Operator wajib diisi"})
+	if req.Brand == "" || req.SkuCode == "" || req.AssignedOperator == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Brand, SKU, dan Operator wajib diisi"})
 		return
 	}
 
 	createdBy, _ := c.Get("username")
 	job := models.VasJob{
 		VasType:          req.VasType,
+		ItemType:         req.ItemType,
 		Brand:            strings.TrimSpace(req.Brand),
 		SkuCode:          strings.TrimSpace(req.SkuCode),
 		ProductName:      strings.TrimSpace(req.ProductName),
