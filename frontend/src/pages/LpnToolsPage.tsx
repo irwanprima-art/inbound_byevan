@@ -44,8 +44,64 @@ export default function LpnToolsPage() {
 
     const printLabels = () => {
         if (labels.length === 0 || printed) return;
+
+        const printArea = document.querySelector('.lpn-print-area');
+        if (!printArea) {
+            message.error('Konten label tidak ditemukan');
+            return;
+        }
+
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+            message.error('Pop-up diblokir. Izinkan pop-up untuk mencetak label.');
+            return;
+        }
+
+        printWindow.onload = () => {
+            printWindow.onafterprint = () => printWindow.close();
+            printWindow.focus();
+            printWindow.print();
+        };
+        printWindow.document.write(`
+            <!doctype html>
+            <html>
+                <head>
+                    <title>Print LPN Labels</title>
+                    <style>
+                        @page { size: 100mm 50mm; margin: 0; }
+                        * { box-sizing: border-box; }
+                        html, body { width: 100mm; margin: 0; padding: 0; }
+                        body { color: #000; background: #fff; font-family: Arial, sans-serif; }
+                        .lpn-print-label {
+                            display: flex;
+                            width: 100mm;
+                            height: 50mm;
+                            padding: 3mm;
+                            flex-direction: column;
+                            align-items: center;
+                            justify-content: center;
+                            overflow: hidden;
+                            break-after: page;
+                            page-break-after: always;
+                        }
+                        .lpn-print-label:last-child {
+                            break-after: auto;
+                            page-break-after: auto;
+                        }
+                        .lpn-print-label svg { display: block; max-width: 94mm; }
+                        .lpn-print-code {
+                            margin-top: 1.5mm;
+                            font-size: 15pt;
+                            font-weight: 700;
+                            letter-spacing: 0.5pt;
+                        }
+                    </style>
+                </head>
+                <body>${printArea.innerHTML}</body>
+            </html>
+        `);
+        printWindow.document.close();
         setPrinted(true);
-        window.print();
     };
 
     const columns = [

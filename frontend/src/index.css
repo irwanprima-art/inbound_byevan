@@ -151,49 +151,8 @@ body {
   text-align: right;
 }
 
-@page lpn-label {
-  size: 10cm 5cm;
-  margin: 0;
-}
-
 .lpn-print-area {
   display: none;
-}
-
-.lpn-print-label {
-  page: lpn-label;
-  display: flex;
-  width: 10cm;
-  height: 5cm;
-  padding: 0.3cm;
-  box-sizing: border-box;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: #fff;
-  color: #000;
-  break-after: page;
-  page-break-after: always;
-}
-
-.lpn-print-label:last-child {
-  break-after: auto;
-  page-break-after: auto;
-}
-
-.lpn-print-label svg {
-  display: block;
-  max-width: 9.2cm;
-}
-
-.lpn-print-code {
-  margin-top: 0.15cm;
-  color: #000;
-  font-family: Arial, sans-serif;
-  font-size: 15pt;
-  font-weight: 700;
-  letter-spacing: 0.5pt;
 }
 
 .lpn-tools-info {
@@ -293,27 +252,4 @@ body {
     border-color: #777 !important;
   }
 
-  .lpn-tools-page,
-  .lpn-tools-page * {
-    visibility: hidden !important;
-  }
-
-  .lpn-print-area,
-  .lpn-print-area * {
-    visibility: visible !important;
-  }
-
-  .lpn-print-area {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: block !important;
-    width: 10cm;
-    margin: 0;
-    padding: 0;
-  }
-
-  .lpn-print-label {
-    page: lpn-label;
-  }
 }
