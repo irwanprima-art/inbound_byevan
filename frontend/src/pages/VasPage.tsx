@@ -431,6 +431,9 @@ export default function VasPage() {
         return searchTerms.some(q => Object.values(d).some(v => String(v).toLowerCase().includes(q)));
     });
 
+    const { filteredRows: tableFilteredData, onTableChange, hasColumnFilters } =
+        useFilteredTableData(filteredData, columns);
+
     // ─── Edit modal ───────────────────────────
     const handleEdit = (record: any) => {
         setEditId(record.id);
@@ -504,9 +507,14 @@ export default function VasPage() {
 
     // ─── Export / Import CSV ──────────────────
     const handleExport = () => {
+        if (tableFilteredData.length === 0) {
+            message.warning('Tidak ada data VAS yang sesuai filter untuk diekspor');
+            return;
+        }
+
         const headers = ['date', 'start_time', 'end_time', 'duration', 'brand', 'sku', 'vas_type', 'qty', 'operator', 'item_type', 'status'];
         const csv = '\uFEFF' + headers.join(',') + '\n' +
-            data.map((r: any) => {
+            tableFilteredData.map(r => {
                 const dur = computeDuration(r.start_time, r.end_time);
                 return [r.date, r.start_time, r.end_time, dur, r.brand, r.sku, r.vas_type, r.qty, r.operator, r.item_type || 'Barang Jual', r.status || 'completed']
                     .map(v => `"${v ?? ''}"`).join(',');
@@ -584,8 +592,6 @@ export default function VasPage() {
         boxShadow: '0 8px 32px rgba(59,130,246,0.15)',
     };
 
-    const { filteredRows: tableFilteredData, onTableChange, hasColumnFilters } =
-        useFilteredTableData(filteredData, columns);
     const hasActiveFilters = Boolean(dateRange || searchTerms.length || hasColumnFilters);
     const handleDeleteFiltered = async () => {
         await bulkDeleteIds(vasApi.bulkDelete, tableFilteredData.map(row => row.id));
