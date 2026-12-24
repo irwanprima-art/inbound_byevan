@@ -34,6 +34,17 @@ interface ItemTypeSummary {
     actualQuantity: number;
 }
 
+interface OperatorSummary {
+    key: string;
+    operator: string;
+    jobs: number;
+    waiting: number;
+    inProgress: number;
+    completed: number;
+    targetQuantity: number;
+    actualQuantity: number;
+}
+
 function isWithinDateRange(job: VasJob, dateRange: [Dayjs, Dayjs] | null) {
     if (!dateRange) return true;
     const createdAt = dayjs(job.created_at);
@@ -119,6 +130,33 @@ export default function VasDashboardPage() {
             actualQuantity: typeJobs.reduce((total, job) => total + job.actual_quantity, 0),
         };
     }).filter(row => row.jobs > 0), [filteredJobs]);
+
+    const operatorSummaries = useMemo<OperatorSummary[]>(() => {
+        const summaries = new Map<string, OperatorSummary>();
+        filteredJobs.forEach(job => {
+            const operator = job.assigned_operator.trim() || 'Belum ditentukan';
+            const summary = summaries.get(operator) ?? {
+                key: operator,
+                operator,
+                jobs: 0,
+                waiting: 0,
+                inProgress: 0,
+                completed: 0,
+                targetQuantity: 0,
+                actualQuantity: 0,
+            };
+            summary.jobs += 1;
+            if (job.status === 'WAITING') summary.waiting += 1;
+            if (job.status === 'IN PROGRESS') summary.inProgress += 1;
+            if (job.status === 'COMPLETED') summary.completed += 1;
+            summary.targetQuantity += job.target_quantity;
+            summary.actualQuantity += job.actual_quantity;
+            summaries.set(operator, summary);
+        });
+        return Array.from(summaries.values()).sort(
+            (left, right) => right.jobs - left.jobs || left.operator.localeCompare(right.operator),
+        );
+    }, [filteredJobs]);
 
     const completionPercent = summary.targetQuantity > 0
         ? Math.min(100, Math.round((summary.actualQuantity / summary.targetQuantity) * 100))
@@ -211,6 +249,26 @@ export default function VasDashboardPage() {
                             </Card>
                         </Col>
                     </Row>
+
+                    <Card title="Ringkasan per Operator" size="small">
+                        <Table<OperatorSummary>
+                            rowKey="key"
+                            size="small"
+                            pagination={false}
+                            dataSource={operatorSummaries}
+                            locale={{ emptyText: <Empty description="Tidak ada job pada periode ini" /> }}
+                            columns={[
+                                { title: 'Operator', dataIndex: 'operator', key: 'operator' },
+                                { title: 'Total Jobs', dataIndex: 'jobs', key: 'jobs', align: 'right' },
+                                { title: 'Waiting', dataIndex: 'waiting', key: 'waiting', align: 'right' },
+                                { title: 'In Progress', dataIndex: 'inProgress', key: 'inProgress', align: 'right' },
+                                { title: 'Completed', dataIndex: 'completed', key: 'completed', align: 'right' },
+                                { title: 'Target Qty', dataIndex: 'targetQuantity', key: 'targetQuantity', align: 'right' },
+                                { title: 'Actual Qty', dataIndex: 'actualQuantity', key: 'actualQuantity', align: 'right' },
+                            ]}
+                            scroll={{ x: 700 }}
+                        />
+                    </Card>
                 </Space>
             </Spin>
         </div>

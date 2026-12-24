@@ -4,13 +4,14 @@ import {
     Modal, Progress, Row, Segmented, Select, Space, Spin, Tag, Typography, message,
 } from 'antd';
 import {
-    ClockCircleOutlined, EyeOutlined, PlayCircleOutlined, PlusOutlined,
+    ClockCircleOutlined, EditOutlined, EyeOutlined, PlayCircleOutlined, PlusOutlined,
     StopOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { isAxiosError } from 'axios';
-import { vasJobsApi, type VasJob } from '../api/client';
+import { employeesApi, vasJobsApi, type Employee, type VasJob, type VasJobInput } from '../api/client';
 import { usePageActive } from '../contexts/ActivePageContext';
+import { useAuth } from '../contexts/AuthContext';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -30,16 +31,6 @@ const FILTER_OPTIONS = [
 ];
 
 type JobFilter = 'ALL' | VasJob['status'];
-interface JobFormValues {
-    vas_type: string;
-    item_type: VasJob['item_type'];
-    brand: string;
-    sku_code: string;
-    target_quantity: number;
-    assigned_operator: string;
-    remarks?: string;
-}
-
 function formatDuration(totalSeconds: number) {
     const seconds = Math.max(0, Math.floor(totalSeconds));
     const hours = Math.floor(seconds / 3600);
@@ -70,16 +61,21 @@ function Detail({ label, value }: { label: string; value?: string | number | nul
 
 export default function VasJobCardsPage() {
     const pageActive = usePageActive();
+    const { user } = useAuth();
     const [jobs, setJobs] = useState<VasJob[]>([]);
+    const [employees, setEmployees] = useState<Employee[]>([]);
     const [loading, setLoading] = useState(true);
+    const [employeesLoading, setEmployeesLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [workingJobId, setWorkingJobId] = useState<number | null>(null);
     const [filter, setFilter] = useState<JobFilter>('ALL');
     const [actualQuantities, setActualQuantities] = useState<Record<number, number>>({});
     const [now, setNow] = useState(Date.now());
     const [newJobOpen, setNewJobOpen] = useState(false);
+    const [editingJob, setEditingJob] = useState<VasJob | null>(null);
     const [viewJob, setViewJob] = useState<VasJob | null>(null);
-    const [form] = Form.useForm<JobFormValues>();
+    const [form] = Form.useForm<VasJobInput>();
+    const isSupervisor = user?.role === 'supervisor';
 
     const loadJobs = useCallback(async () => {
         setLoading(true);
@@ -103,6 +99,30 @@ export default function VasJobCardsPage() {
     useEffect(() => {
         void loadJobs();
     }, [loadJobs]);
+
+    useEffect(() => {
+        let mounted = true;
+        const loadEmployees = async () => {
+            setEmployeesLoading(true);
+            try {
+                const response = await employeesApi.list();
+                if (mounted) {
+                    setEmployees(response.data.filter(employee => (
+                        employee.is_active !== 'Inactive' && (employee.name || '').trim() !== ''
+                    )));
+                }
+            } catch (error) {
+                const serverMessage = isAxiosError<{ error?: string }>(error)
+                    ? error.response?.data?.error
+                    : undefined;
+                message.error(serverMessage || 'Gagal memuat daftar operator dari Employee');
+            } finally {
+                if (mounted) setEmployeesLoading(false);
+            }
+        };
+        void loadEmployees();
+        return () => { mounted = false; };
+    }, []);
 
     useEffect(() => {
         if (!pageActive || !jobs.some(job => job.status === 'IN PROGRESS')) return;
@@ -130,8 +150,8 @@ export default function VasJobCardsPage() {
         }));
     };
 
-    const handleCreate = async () => {
-        let values: JobFormValues;
+    const handleSave = async () => {
+        let values: VasJobInput;
         try {
             values = await form.validateFields();
         } catch {
@@ -140,17 +160,25 @@ export default function VasJobCardsPage() {
 
         setSaving(true);
         try {
-            const response = await vasJobsApi.create(values);
-            setJobs(previous => [response.data, ...previous]);
-            setActualQuantities(previous => ({ ...previous, [response.data.id]: 0 }));
+            const response = editingJob
+                ? await vasJobsApi.update(editingJob.id, values)
+                : await vasJobsApi.create(values);
+            if (editingJob) {
+                setJobs(previous => previous.map(job => job.id === response.data.id ? response.data : job));
+                message.success(`${response.data.job_id} berhasil diperbarui`);
+            } else {
+                setJobs(previous => [response.data, ...previous]);
+                setActualQuantities(previous => ({ ...previous, [response.data.id]: 0 }));
+                message.success('VAS Job Card berhasil dibuat');
+            }
             setNewJobOpen(false);
+            setEditingJob(null);
             form.resetFields();
-            message.success('VAS Job Card berhasil dibuat');
         } catch (error) {
             const serverMessage = isAxiosError<{ error?: string }>(error)
                 ? error.response?.data?.error
                 : undefined;
-            message.error(serverMessage || 'Gagal membuat VAS Job Card');
+            message.error(serverMessage || (editingJob ? 'Gagal mengedit VAS Job Card' : 'Gagal membuat VAS Job Card'));
         } finally {
             setSaving(false);
         }
@@ -195,9 +223,38 @@ export default function VasJobCardsPage() {
     };
 
     const openNewJob = () => {
+        setEditingJob(null);
         form.resetFields();
         setNewJobOpen(true);
     };
+
+    const openEditJob = (job: VasJob) => {
+        setEditingJob(job);
+        form.setFieldsValue({
+            vas_type: job.vas_type,
+            item_type: job.item_type,
+            brand: job.brand,
+            sku_code: job.sku_code,
+            target_quantity: job.target_quantity,
+            assigned_operator: job.assigned_operator,
+            remarks: job.remarks,
+        });
+        setNewJobOpen(true);
+    };
+
+    const operatorOptions = useMemo(() => {
+        const options = employees.map(employee => ({
+            label: employee.name,
+            value: employee.name,
+        }));
+        if (editingJob && !options.some(option => option.value === editingJob.assigned_operator)) {
+            options.push({
+                label: `${editingJob.assigned_operator} (tidak aktif/tidak terdaftar)`,
+                value: editingJob.assigned_operator,
+            });
+        }
+        return options;
+    }, [editingJob, employees]);
 
     return (
         <div style={{ paddingBottom: 24 }}>
@@ -331,33 +388,43 @@ export default function VasJobCardsPage() {
                                     )}
 
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-                                        {job.status === 'WAITING' && (
-                                            <Button
-                                                type="primary"
-                                                icon={<PlayCircleOutlined />}
-                                                loading={workingJobId === job.id}
-                                                disabled={workingJobId !== null && workingJobId !== job.id}
-                                                onClick={() => handleStart(job)}
-                                            >
-                                                START
-                                            </Button>
-                                        )}
-                                        {job.status === 'IN PROGRESS' && (
-                                            <Button
-                                                danger
-                                                icon={<StopOutlined />}
-                                                loading={workingJobId === job.id}
-                                                disabled={workingJobId !== null && workingJobId !== job.id}
-                                                onClick={() => handleEnd(job)}
-                                            >
-                                                END
-                                            </Button>
-                                        )}
-                                        {job.status === 'COMPLETED' && (
-                                            <Button icon={<EyeOutlined />} onClick={() => setViewJob(job)}>
-                                                VIEW
-                                            </Button>
-                                        )}
+                                        <Space>
+                                            {(isSupervisor || job.status === 'WAITING') && (
+                                                <Button
+                                                    icon={<EditOutlined />}
+                                                    onClick={() => openEditJob(job)}
+                                                >
+                                                    EDIT
+                                                </Button>
+                                            )}
+                                            {job.status === 'WAITING' && (
+                                                <Button
+                                                    type="primary"
+                                                    icon={<PlayCircleOutlined />}
+                                                    loading={workingJobId === job.id}
+                                                    disabled={workingJobId !== null && workingJobId !== job.id}
+                                                    onClick={() => handleStart(job)}
+                                                >
+                                                    START
+                                                </Button>
+                                            )}
+                                            {job.status === 'IN PROGRESS' && (
+                                                <Button
+                                                    danger
+                                                    icon={<StopOutlined />}
+                                                    loading={workingJobId === job.id}
+                                                    disabled={workingJobId !== null && workingJobId !== job.id}
+                                                    onClick={() => handleEnd(job)}
+                                                >
+                                                    END
+                                                </Button>
+                                            )}
+                                            {job.status === 'COMPLETED' && (
+                                                <Button icon={<EyeOutlined />} onClick={() => setViewJob(job)}>
+                                                    VIEW
+                                                </Button>
+                                            )}
+                                        </Space>
                                     </div>
                                 </Card>
                             </Col>
@@ -367,15 +434,19 @@ export default function VasJobCardsPage() {
             )}
 
             <Modal
-                title="New VAS Job"
+                title={editingJob ? 'Edit VAS Job' : 'New VAS Job'}
                 open={newJobOpen}
-                onCancel={() => setNewJobOpen(false)}
-                onOk={handleCreate}
-                okText="Create Job"
+                onCancel={() => {
+                    setNewJobOpen(false);
+                    setEditingJob(null);
+                    form.resetFields();
+                }}
+                onOk={handleSave}
+                okText={editingJob ? 'Save Changes' : 'Create Job'}
                 confirmLoading={saving}
                 destroyOnHidden
             >
-                <Form<JobFormValues>
+                <Form<VasJobInput>
                     form={form}
                     layout="vertical"
                     initialValues={{ vas_type: 'Barcode', item_type: 'Barang Jual', target_quantity: 1 }}
@@ -396,7 +467,13 @@ export default function VasJobCardsPage() {
                         <InputNumber min={1} precision={0} style={{ width: '100%' }} />
                     </Form.Item>
                     <Form.Item name="assigned_operator" label="Assigned Operator" rules={[{ required: true, whitespace: true }]}>
-                        <Input />
+                        <Select
+                            showSearch
+                            optionFilterProp="label"
+                            loading={employeesLoading}
+                            placeholder="Pilih operator"
+                            options={operatorOptions}
+                        />
                     </Form.Item>
                     <Form.Item name="remarks" label="Remarks">
                         <TextArea rows={3} />

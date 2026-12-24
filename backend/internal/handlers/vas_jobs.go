@@ -43,6 +43,16 @@ type createVasJobRequest struct {
 	Remarks          string `json:"remarks"`
 }
 
+type updateVasJobRequest struct {
+	VasType          string `json:"vas_type" binding:"required"`
+	ItemType         string `json:"item_type" binding:"required"`
+	Brand            string `json:"brand" binding:"required"`
+	SkuCode          string `json:"sku_code" binding:"required"`
+	TargetQuantity   int    `json:"target_quantity" binding:"required,min=1"`
+	AssignedOperator string `json:"assigned_operator" binding:"required"`
+	Remarks          string `json:"remarks"`
+}
+
 type endVasJobRequest struct {
 	ActualQuantity *int `json:"actual_quantity" binding:"required,min=0"`
 }
@@ -114,6 +124,87 @@ func CreateVasJob(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, job)
+}
+
+func UpdateVasJob(c *gin.Context) {
+	id, ok := parseVasJobID(c)
+	if !ok {
+		return
+	}
+
+	var req updateVasJobRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data VAS Job Card tidak valid"})
+		return
+	}
+	req.VasType = strings.TrimSpace(req.VasType)
+	if !validVasJobTypes[req.VasType] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "VAS Type tidak valid"})
+		return
+	}
+	req.ItemType = strings.TrimSpace(req.ItemType)
+	if !validVasJobItemTypes[req.ItemType] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Item Type tidak valid"})
+		return
+	}
+	req.Brand = strings.TrimSpace(req.Brand)
+	req.SkuCode = strings.TrimSpace(req.SkuCode)
+	req.AssignedOperator = strings.TrimSpace(req.AssignedOperator)
+	if req.Brand == "" || req.SkuCode == "" || req.AssignedOperator == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Brand, SKU, dan Operator wajib diisi"})
+		return
+	}
+
+	role := c.GetString("role")
+	if role != "supervisor" {
+		var job models.VasJob
+		if err := database.DB.First(&job, id).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				c.JSON(http.StatusNotFound, gin.H{"error": "VAS Job Card tidak ditemukan"})
+				return
+			}
+			log.Printf("[VAS Jobs] failed to read job %d before update: %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat pekerjaan"})
+			return
+		}
+		if job.Status != models.VasJobStatusWaiting {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Hanya supervisor yang dapat mengedit job selain WAITING"})
+			return
+		}
+	}
+
+	username := c.GetString("username")
+	query := database.DB.Model(&models.VasJob{}).Where("id = ?", id)
+	if role != "supervisor" {
+		query = query.Where("status = ?", models.VasJobStatusWaiting)
+	}
+	result := query.Updates(map[string]interface{}{
+		"vas_type":          req.VasType,
+		"item_type":         req.ItemType,
+		"brand":             req.Brand,
+		"sku_code":          req.SkuCode,
+		"target_quantity":   req.TargetQuantity,
+		"assigned_operator": req.AssignedOperator,
+		"remarks":           strings.TrimSpace(req.Remarks),
+		"updated_by":        username,
+	})
+	if result.Error != nil {
+		log.Printf("[VAS Jobs] failed to update job %d: %v", id, result.Error)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengedit VAS Job Card"})
+		return
+	}
+	if result.RowsAffected == 0 {
+		writeVasJobStateError(c, id)
+		return
+	}
+
+	var job models.VasJob
+	if err := database.DB.First(&job, id).Error; err != nil {
+		log.Printf("[VAS Jobs] failed to read updated job %d: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memuat pekerjaan"})
+		return
+	}
+	c.JSON(http.StatusOK, job)
 }
 
 func StartVasJob(c *gin.Context) {

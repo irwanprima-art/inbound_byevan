@@ -87,6 +87,7 @@ func main() {
 	protected.POST("/tools/lpn-labels/generate", handlers.GenerateLpnLabels)
 	protected.GET("/vas-jobs", handlers.ListVasJobs)
 	protected.POST("/vas-jobs", handlers.CreateVasJob)
+	protected.PUT("/vas-jobs/:id", handlers.UpdateVasJob)
 	protected.POST("/vas-jobs/:id/start", handlers.StartVasJob)
 	protected.POST("/vas-jobs/:id/end", handlers.EndVasJob)
 

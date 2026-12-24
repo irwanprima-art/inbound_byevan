@@ -66,7 +66,17 @@ export const sohApi = createResourceApi('soh');
 export const qcReturnsApi = createResourceApi('qc-returns');
 export const locationsApi = createResourceApi('locations');
 export const attendancesApi = createResourceApi('attendances');
-export const employeesApi = createResourceApi('employees');
+export interface Employee {
+    id: number;
+    nik: string;
+    name: string;
+    status: string;
+    is_active: string;
+}
+export const employeesApi = {
+    ...createResourceApi('employees'),
+    list: () => api.get<Employee[]>('/employees'),
+};
 export const productivityApi = createResourceApi('project-productivities');
 export const unloadingsApi = createResourceApi('unloadings');
 export const schedulesApi = createResourceApi('schedules');
@@ -108,20 +118,20 @@ export interface VasJob {
     created_at: string;
 }
 
+export interface VasJobInput {
+    vas_type: string;
+    item_type: VasJob['item_type'];
+    brand: string;
+    sku_code: string;
+    target_quantity: number;
+    assigned_operator: string;
+    remarks?: string;
+}
+
 export const vasJobsApi = {
     list: () => api.get<VasJob[]>('/vas-jobs'),
-    create: (data: {
-        vas_type: string;
-        item_type: VasJob['item_type'];
-        brand: string;
-        sku_code: string;
-        product_name?: string;
-        original_barcode?: string;
-        new_barcode?: string;
-        target_quantity: number;
-        assigned_operator: string;
-        remarks?: string;
-    }) => api.post<VasJob>('/vas-jobs', data),
+    create: (data: VasJobInput) => api.post<VasJob>('/vas-jobs', data),
+    update: (id: number, data: VasJobInput) => api.put<VasJob>(`/vas-jobs/${id}`, data),
     start: (id: number) => api.post<VasJob>(`/vas-jobs/${id}/start`),
     end: (id: number, actual_quantity: number) =>
         api.post<VasJob>(`/vas-jobs/${id}/end`, { actual_quantity }),

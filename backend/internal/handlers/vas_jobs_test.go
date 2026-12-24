@@ -128,6 +128,76 @@ func TestVasJobRejectsInvalidItemType(t *testing.T) {
 	}
 }
 
+func TestVasJobUpdateRoleRestrictionsAndLifecycleFields(t *testing.T) {
+	testVasJobsDB(t)
+	createResponse := callVasJobHandler(http.MethodPost, "/vas-jobs", `{
+		"vas_type":"Sticker",
+		"item_type":"Barang Jual",
+		"brand":"Example Brand",
+		"sku_code":"SKU-005",
+		"target_quantity":10,
+		"assigned_operator":"Operator Five"
+	}`, CreateVasJob)
+	if createResponse.Code != http.StatusCreated {
+		t.Fatalf("expected job creation, got %d: %s", createResponse.Code, createResponse.Body.String())
+	}
+
+	updateBody := `{
+		"vas_type":"Bundling",
+		"item_type":"Gimmick",
+		"brand":"Updated Brand",
+		"sku_code":"SKU-UPDATED",
+		"target_quantity":20,
+		"assigned_operator":"Operator Six",
+		"remarks":"Updated note"
+	}`
+	waitingUpdate := callVasJobHandler(http.MethodPut, "/vas-jobs/1", updateBody, UpdateVasJob)
+	if waitingUpdate.Code != http.StatusOK {
+		t.Fatalf("expected non-supervisor to edit waiting job, got %d: %s", waitingUpdate.Code, waitingUpdate.Body.String())
+	}
+
+	startResponse := callVasJobHandler(http.MethodPost, "/vas-jobs/1/start", "", StartVasJob)
+	if startResponse.Code != http.StatusOK {
+		t.Fatalf("expected job to start, got %d: %s", startResponse.Code, startResponse.Body.String())
+	}
+	deniedUpdate := callVasJobHandler(http.MethodPut, "/vas-jobs/1", updateBody, UpdateVasJob)
+	if deniedUpdate.Code != http.StatusForbidden {
+		t.Fatalf("expected non-supervisor edit to be forbidden for in-progress job, got %d", deniedUpdate.Code)
+	}
+
+	supervisorUpdate := callVasJobHandlerAsRole(http.MethodPut, "/vas-jobs/1", updateBody, UpdateVasJob, "supervisor")
+	if supervisorUpdate.Code != http.StatusOK {
+		t.Fatalf("expected supervisor to edit in-progress job, got %d: %s", supervisorUpdate.Code, supervisorUpdate.Body.String())
+	}
+	var job models.VasJob
+	if err := json.Unmarshal(supervisorUpdate.Body.Bytes(), &job); err != nil {
+		t.Fatalf("decode updated job: %v", err)
+	}
+	if job.Status != models.VasJobStatusInProgress || job.StartedAt == nil ||
+		job.ActualQuantity != 0 || job.TargetQuantity != 20 || job.AssignedOperator != "Operator Six" {
+		t.Fatalf("job update changed lifecycle fields or missed job fields: %#v", job)
+	}
+
+	endResponse := callVasJobHandler(http.MethodPost, "/vas-jobs/1/end", `{"actual_quantity":8}`, EndVasJob)
+	if endResponse.Code != http.StatusOK {
+		t.Fatalf("expected job to complete, got %d: %s", endResponse.Code, endResponse.Body.String())
+	}
+	deniedCompletedUpdate := callVasJobHandler(http.MethodPut, "/vas-jobs/1", updateBody, UpdateVasJob)
+	if deniedCompletedUpdate.Code != http.StatusForbidden {
+		t.Fatalf("expected non-supervisor edit to be forbidden for completed job, got %d", deniedCompletedUpdate.Code)
+	}
+	completedUpdate := callVasJobHandlerAsRole(http.MethodPut, "/vas-jobs/1", updateBody, UpdateVasJob, "supervisor")
+	if completedUpdate.Code != http.StatusOK {
+		t.Fatalf("expected supervisor to edit completed job, got %d: %s", completedUpdate.Code, completedUpdate.Body.String())
+	}
+	if err := json.Unmarshal(completedUpdate.Body.Bytes(), &job); err != nil {
+		t.Fatalf("decode edited completed job: %v", err)
+	}
+	if job.Status != models.VasJobStatusCompleted || job.CompletedAt == nil || job.ActualQuantity != 8 {
+		t.Fatalf("completed job update changed lifecycle fields: %#v", job)
+	}
+}
+
 func testVasJobsDB(t *testing.T) {
 	t.Helper()
 	previousDB := database.DB
@@ -150,6 +220,10 @@ func testVasJobsDB(t *testing.T) {
 }
 
 func callVasJobHandler(method, path, body string, handler gin.HandlerFunc) *httptest.ResponseRecorder {
+	return callVasJobHandlerAsRole(method, path, body, handler, "admin_inbound")
+}
+
+func callVasJobHandlerAsRole(method, path, body string, handler gin.HandlerFunc, role string) *httptest.ResponseRecorder {
 	gin.SetMode(gin.TestMode)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
@@ -158,6 +232,7 @@ func callVasJobHandler(method, path, body string, handler gin.HandlerFunc) *http
 	ctx.Request = request
 	ctx.Params = gin.Params{{Key: "id", Value: "1"}}
 	ctx.Set("username", "test-user")
+	ctx.Set("role", role)
 	handler(ctx)
 	return response
 }
